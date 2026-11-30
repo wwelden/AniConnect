@@ -380,7 +380,8 @@ export function typeInName(input: string | number): MediaType | undefined {
 /** Finds the show a tool call is about, or throws a message that tells the assistant what to do. */
 async function target(client: AniListClient, input: string | number, intent: Intent, options: TargetOptions = {}): Promise<Found> {
   const { changes = true, fallback, ask, mangaCheck = true } = options;
-  const type = options.type ?? typeInName(input);
+  // A read that covers anime only keeps to anime, and says so below when the name means a manga.
+  const type = options.type ?? (options.animeOnly ? undefined : typeInName(input));
   const source = options.source ?? clientSource(client, {}, type);
   const prefix = changes ? "Nothing was changed. " : "";
   const resolve = async (query: string, src: AnimeSource, language: TitleLanguage) => {
@@ -428,7 +429,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
     // Ambiguous: falls through to ask, listing only the titled shows.
   } else {
     r = await resolve(input, source, titleLanguage);
-    if (r.kind === "none" && options.animeOnly && type !== "MANGA") {
+    if (options.animeOnly && !type && (r.kind === "none" || typeInName(input))) {
       const manga = await onMangaList(client, input, titleLanguage);
       if (manga.length) animeOnly(manga[0]!, options.animeOnly, titleLanguage);
     }
@@ -1833,7 +1834,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         updates.map(async (u): Promise<ItemResult> => {
           const label = typeof u.anime === "number" ? `ID ${u.anime}` : `"${u.anime}"`;
           try {
-            const kind = namedType(u.type, u);
+            // A name that says manga ("chainsaw man manga") is looked up on the manga side too.
+            const kind = namedType(u.type, u) ?? typeInName(u.anime);
             // A manga's chapters count as its episodes do from here on.
             if (u.chapters !== undefined) u = { ...u, episodes: u.chapters };
             if (u.episodes !== undefined && u.watched !== undefined) {

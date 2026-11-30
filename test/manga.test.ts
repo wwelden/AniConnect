@@ -447,3 +447,31 @@ describe("tools that cover anime only, asked about a manga by name (#105)", () =
     expect(client.getInstructions()).toContain("search_anime, watch_history and whats_next cover anime only.");
   });
 });
+
+describe("review follow-ups for #104 and #105", () => {
+  test("update_shows takes \"chainsaw man manga\" as the manga too", async () => {
+    const r = await call("update_shows", { updates: [{ anime: "chainsaw man manga", status: "PAUSED" }] });
+    expect(r.isError).toBe(false);
+    expect(fake.entries.get(CSM_MANGA)!.status).toBe("PAUSED");
+    expect(fake.entries.has(CSM_ANIME)).toBe(false);
+  });
+
+  test("an anime-only tool says a name that says manga is a manga", async () => {
+    for (const tool of ["whats_next", "watch_history"]) {
+      const r = await call(tool, { anime: "vagabond manga" });
+      expect(r.text).toContain(`Vagabond is a manga, and ${tool} covers anime only.`);
+    }
+    // Even when an anime of the name is on the list.
+    const r = await call("whats_next", { anime: "frieren manga" });
+    expect(r.text).toContain("is a manga, and whats_next covers anime only.");
+  });
+});
+
+test("a chapter or volume with its number names the manga, not a title word (#104 review)", async () => {
+  for (const anime of ["vagabond volume 5", "vagabond vol 5", "chapter 301 of vagabond"]) {
+    const r = await call("rate_anime", { anime, score: 7 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Vagabond");
+  }
+  expect(fake.entries.get(VAGABOND)!.scoreRaw).toBe(70);
+});

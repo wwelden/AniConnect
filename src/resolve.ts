@@ -93,7 +93,7 @@ const STOPWORDS = new Set([
 ]);
 
 /** Words that say a name means a manga (or light novel): "chainsaw man manga", "the mushoku tensei light novel". */
-export const MANGA_WORDS = /(?:^|\s)(?:manga|manhwa|manhua|light novels?|novels?|ln|chapters?|volumes?)(?:\s|$)/;
+export const MANGA_WORDS = /(?:^|\s)(?:manga|manhwa|manhua|light novels?|novels?|ln|chapters?|ch|volumes?|vol)(?:\s|$)/;
 
 const ORDINALS: Record<string, number> = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8,
@@ -125,6 +125,8 @@ export function parseQuery(raw: string): ParsedQuery {
   take(/ (?:movie|film) /, () => (hint.movie = true));
   // "light" is no stopword on its own ("Light Yagami"), only before "novel".
   take(/ light novels? /, () => {});
+  // A chapter or volume with its number says where the user is, not which manga: "berserk volume 5".
+  take(/ (?:chapters?|ch|volumes?|vol) \d+ /, () => {});
   take(/ (?:new|newest|latest|most recent|recent|current) (?:season|cour) /, () => (hint.latest = true));
   take(/ next (?:season|cour) /, () => (hint.next = true));
 
