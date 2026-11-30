@@ -722,7 +722,9 @@ export class AniListClient {
       // The signal also covers reading the body, so a stall there ends up here.
       if (signal.aborted) throw timedOut();
       if (res.status === 401) return this.rejectToken("HTTP 401");
-      return fail(new AniListError(`AniList returned HTTP ${res.status} with a non-JSON body.`));
+      const err = new AniListError(`AniList returned HTTP ${res.status} with a non-JSON body.`);
+      // A write answered with something other than AniList's JSON may have been saved, whatever the status.
+      return isWrite(query) ? { failed: err } : fail(err);
     }
 
     // Validation errors carry their real reason in `validation`, e.g. {"id": ["The selected id is invalid."]}.

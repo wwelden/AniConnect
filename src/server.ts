@@ -1887,7 +1887,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               read,
             );
           } catch (err) {
-            return { line: `Not changed: ${label}: ${(err as Error).message.replace(/^Nothing was changed\. /, "")}` };
+            const message = (err as Error).message.replace(/^Nothing was changed\. /, "");
+            // A write AniList may have saved before failing isn't known to be unchanged.
+            return { line: `${/may or may not have been saved/.test(message) ? "Not confirmed" : "Not changed"}: ${label}: ${message}` };
           }
         }),
       );
