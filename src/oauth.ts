@@ -260,7 +260,7 @@ function consentPage(name: string | undefined, redirectUri: string, pending: str
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}code{word-break:break-all}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}</style>
 </head><body>
 <h1>Connect AniConnect to your AniList?</h1>
-<p>${app} wants to manage your AniList anime list through AniConnect: read it, and add, change and remove shows.</p>
+<p>${app} wants to manage your AniList anime and manga lists and your favorites through AniConnect: read them, and add, change and remove what's on them.</p>
 <p>After you sign in on AniList, you'll go back to <code>${escapeHtml(destination(redirectUri))}</code>. Only approve if you just added AniConnect there yourself.</p>
 <form method="post" action="/authorize">
 <input type="hidden" name="pending" value="${escapeHtml(pending)}">
