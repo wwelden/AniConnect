@@ -1325,6 +1325,17 @@ describe("a manga and its light novel with one title (#103)", () => {
     });
   }
 
+  test("the format the name asks for picks between them (PR #111 review)", async () => {
+    const r = await resolveAnime("mushoku tensei light novel", "add", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(1);
+    const m = await resolveAnime("mushoku tensei manga", "add", source, "ENGLISH");
+    expect(m.kind === "match" && m.media.id).toBe(2);
+    // A novel titled with its format still wins when asked for, over the manga titled exactly.
+    const titled = { ...novel, title: { romaji: "Mushoku Tensei (Light Novel)", english: null, native: null } } as Media;
+    const t = await resolveAnime("mushoku tensei light novel", "add", { ...source, search: async () => [titled, manga] }, "ENGLISH");
+    expect(t.kind === "match" && t.media.id).toBe(1);
+  });
+
   test("two parts of one manga still go to the first, said as a part, not a season", async () => {
     const part2 = { ...manga, id: 3, startDate: { year: 2020, month: 1, day: 1 } } as Media;
     const r = await resolveAnime("mushoku tensei", "add", { ...source, search: async () => [manga, part2] }, "ENGLISH");

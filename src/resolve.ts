@@ -43,6 +43,8 @@ export interface SeasonHint {
   latest?: boolean;
   /** "the next season": the one after the furthest season the user has started. */
   next?: boolean;
+  /** "the X light novel", "the X manga": which of a work's formats is meant, when it has several. */
+  format?: "NOVEL" | "MANGA";
 }
 
 export interface ParsedQuery {
@@ -123,8 +125,11 @@ export function parseQuery(raw: string): ParsedQuery {
   take(/ (\d+)(?:st|nd|rd|th) (?:part|cour|half) /, (m) => (hint.part = num(m[1]!)));
   take(new RegExp(` ${ORDINAL_WORD} (?:part|cour|half) `), (m) => (hint.part = num(m[1]!)));
   take(/ (?:movie|film) /, () => (hint.movie = true));
-  // "light" is no stopword on its own ("Light Yagami"), only before "novel".
-  take(/ light novels? /, () => {});
+  // "light" is no stopword on its own ("Light Yagami"), only before "novel". The words also say
+  // which format is meant, since a novel and its manga can share a title (#103).
+  take(/ light novels? /, () => (hint.format = "NOVEL"));
+  if (/ (?:novels?|ln) /.test(q)) hint.format = "NOVEL";
+  else if (/ (?:manga|manhwa|manhua) /.test(q)) hint.format ??= "MANGA";
   // A chapter or volume with its number says where the user is, not which manga: "berserk volume 5".
   while (/ (?:chapters?|ch|volumes?|vol) \d+ /.test(q)) take(/ (?:chapters?|ch|volumes?|vol) \d+ /, () => {});
   take(/ (?:new|newest|latest|most recent|recent|current) (?:season|cour) /, () => (hint.latest = true));
@@ -688,6 +693,9 @@ async function resolveParsed(
   }
 
   pool = preferSeries(pool, q.hint);
+  // A format the name asked for ("the X light novel"), when any match has it.
+  const asked = q.hint.format && pool.filter((s) => s.media.format === q.hint.format);
+  if (asked && asked.length) pool = asked;
   if (intent === "remove") pool = pool.filter((s) => s.media.mediaListEntry);
 
   if (pool.length === 0) {
