@@ -1542,6 +1542,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         if (volumes !== undefined) plan.progressVolumes = planVolumes(media, entry, volumes, today(viewer)).progressVolumes;
       } else {
         plan = planVolumes(media, entry, volumes ?? 0, today(viewer));
+        // Volumes alone can move a completed manga back to reading too.
+        checkRewind(resolved, media, plan, viewer.titleLanguage);
       }
     } catch (err) {
       // Said with the show it matched, so the assistant can tell when it isn't the one meant.

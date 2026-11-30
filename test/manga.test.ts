@@ -481,3 +481,11 @@ test("a chapter or volume with its number names the manga, not a title word (#10
   }
   expect(fake.entries.get(VAGABOND)!.scoreRaw).toBe(70);
 });
+
+test("volumes alone don't reopen a completed manga matched only through a typo (PR #111 review)", async () => {
+  expect((await call("set_status", { anime: "oyasumi punpun", status: "COMPLETED" })).isError).toBe(false);
+  const r = await call("set_progress", { anime: "oyasumi punpn", volumes: 5 });
+  expect(r.isError).toBe(true);
+  expect(r.text).toContain("The name matched it only allowing for a typo");
+  expect(fake.entries.get(PUNPUN)).toMatchObject({ status: "COMPLETED", progressVolumes: 13 });
+});
