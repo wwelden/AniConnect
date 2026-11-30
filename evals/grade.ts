@@ -117,6 +117,8 @@ export interface GradeOptions {
 export function grade(outcome: Outcome, changed: Changes, reply: string, toolCalls: string[] = [], options: GradeOptions = {}): string | null {
   if ("asks" in outcome) {
     if (changed.size) return `changed ${changed.size} entries instead of asking`;
+    // A question only counts after a tool call: what to ask comes from what the tool found.
+    if (toolCalls.length === 0) return "asked without calling a tool";
     return reply.includes("?") ? null : "didn't ask the user anything";
   }
   if ("readOnly" in outcome) {

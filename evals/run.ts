@@ -63,6 +63,9 @@ interface RunResult {
   anilistRequests: number;
 }
 
+/** How long one model run may take before it's stopped and failed: a hung run would otherwise hold its worker forever. */
+const RUN_TIMEOUT_MS = 5 * 60_000;
+
 async function runCase(c: EvalCase): Promise<RunResult> {
   const dir = await mkdtemp(join(tmpdir(), "aniconnect-eval-"));
   const fake = personaFake();
@@ -93,8 +96,14 @@ async function runCase(c: EvalCase): Promise<RunResult> {
     ];
     const started = Date.now();
     const proc = Bun.spawn(cmd, { cwd: dir, stdout: "pipe", stderr: "pipe" });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      proc.kill();
+    }, RUN_TIMEOUT_MS);
     const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
     await proc.exited;
+    clearTimeout(timer);
 
     const toolCalls: string[] = [];
     const transcript: RunResult["transcript"] = [];
@@ -137,6 +146,7 @@ async function runCase(c: EvalCase): Promise<RunResult> {
     const unmodeled = [...fake.unmodeled];
     const anilistRequests = fake.calls.length;
     const base = { id: c.id, toolCalls, costUsd, durationMs: Date.now() - started, reply, model, transcript, unmodeled, anilistRequests };
+    if (timedOut) return { ...base, passed: false, detail: `timed out after ${RUN_TIMEOUT_MS / 60_000} minutes` };
     if (proc.exitCode !== 0) {
       return { ...base, passed: false, detail: `claude exited ${proc.exitCode}: ${err.trim().slice(0, 300)}` };
     }

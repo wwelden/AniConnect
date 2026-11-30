@@ -30,7 +30,7 @@ export interface Change {
 export type Outcome =
   /** Exactly these entries change (fields not given aren't checked), nothing else. */
   | { changes: Change[] }
-  /** Nothing changes and the assistant asks the user something. */
+  /** Nothing changes and, after calling a tool, the assistant asks the user something. */
   | { asks: true }
   /** Nothing changes; the reply mentions each of these (ignoring case and spacing) and the named tools were called. */
   | { readOnly: true; mentions?: string[]; tools?: string[] };
@@ -115,7 +115,7 @@ export const CASES: EvalCase[] = [
   { id: "add-fmab", prompt: "put FMAB on my list", idealCalls: 1,
     expect: { changes: [{ anime: "Hagane no Renkinjutsushi: FULLMETAL ALCHEMIST", added: true, status: "PLANNING" }] } },
   { id: "add-already", prompt: "add Haikyuu to my list", idealCalls: 1,
-    expect: { readOnly: true } },
+    expect: { readOnly: true, tools: ["add_to_list"] } },
   { id: "add-remake", prompt: "add hunter x hunter to my list",
     expect: [{ asks: true }, { changes: [{ anime: "HUNTER×HUNTER (2011)", added: true }] }] },
   { id: "add-movie", prompt: "add the chainsaw man movie", idealCalls: 1,
@@ -168,7 +168,7 @@ export const CASES: EvalCase[] = [
   { id: "read-watching", prompt: "what am I watching right now?", idealCalls: 1,
     expect: { readOnly: true, mentions: ["Dandadan", "One Piece", "Jujutsu Kaisen"] } },
   { id: "read-planned", prompt: "Is the second season of Spy x Family on my list?",
-    expect: { readOnly: true, mentions: ["plan"] } },
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["plan"] } },
   { id: "read-top-rated", prompt: "What are my three highest-rated shows?", idealCalls: 1,
     expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Frieren", "Attack on Titan"] } },
   // The list's own filters and sorts (R0.2).
@@ -207,9 +207,9 @@ export const CASES: EvalCase[] = [
   { id: "next-tonight", prompt: "I have about two hours tonight. Which show can I catch up on?", idealCalls: 1,
     expect: { readOnly: true, tools: ["whats_next"], mentions: ["Dandadan"] } },
   { id: "next-behind", prompt: "How far behind am I on One Piece?", idealCalls: 1,
-    expect: { readOnly: true, mentions: ["80"] } },
+    expect: { readOnly: true, tools: ["whats_next"], mentions: ["80"] } },
   { id: "next-more-frieren", prompt: "I finished Frieren, is there more?", idealCalls: 1,
-    expect: { readOnly: true, mentions: ["season 2"] } },
+    expect: { readOnly: true, tools: ["whats_next"], mentions: ["season 2"] } },
   { id: "next-where-to-watch", prompt: "where can I watch Frieren?", idealCalls: 1,
     expect: { readOnly: true, tools: ["whats_next"], mentions: ["Crunchyroll"] } },
 

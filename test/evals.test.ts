@@ -60,7 +60,11 @@ describe("eval cases", () => {
           // Doing exactly what's expected passes...
           expect(gradeCase(c, applyChanges(o.changes), "Done.")).toBeNull();
         }
-        if ("asks" in o) expect(gradeCase(c, applyChanges([]), "Which season do you mean?")).toBeNull();
+        if ("asks" in o) {
+          expect(gradeCase(c, applyChanges([]), "Which season do you mean?", ["update_shows"])).toBeNull();
+          // A question with no tool call behind it isn't the asking the case wants (#110).
+          if (outcomes.every((x) => !("readOnly" in x))) expect(gradeCase(c, applyChanges([]), "Which season do you mean?")).not.toBeNull();
+        }
       }
       // ...and a case that expects a change fails when nothing happens.
       if (outcomes.every((o) => "changes" in o && o.changes.length > 0)) {
@@ -68,6 +72,15 @@ describe("eval cases", () => {
       }
     });
   }
+
+  test("read-only cases that a reply alone could pass name the tool they need (#110)", () => {
+    for (const id of ["add-already", "read-planned", "next-behind", "next-more-frieren"]) {
+      const c = CASES.find((x) => x.id === id)!;
+      const o = c.expect as { mentions?: string[] };
+      const reply = (o.mentions ?? []).join(", ");
+      expect(gradeCase(c, applyChanges([]), reply)).not.toBeNull();
+    }
+  });
 
   test("mentions ignore spacing and case", () => {
     const c = CASES.find((x) => x.id === "read-watching")!;
