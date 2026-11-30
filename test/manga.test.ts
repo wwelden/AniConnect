@@ -486,6 +486,6 @@ test("volumes alone don't reopen a completed manga matched only through a typo (
   expect((await call("set_status", { anime: "oyasumi punpun", status: "COMPLETED" })).isError).toBe(false);
   const r = await call("set_progress", { anime: "oyasumi punpn", volumes: 5 });
   expect(r.isError).toBe(true);
-  expect(r.text).toContain("The name matched it only allowing for a typo");
+  expect(r.text).toContain("is completed, and volume 5 would move it back to Reading. The name matched it only allowing for a typo");
   expect(fake.entries.get(PUNPUN)).toMatchObject({ status: "COMPLETED", progressVolumes: 13 });
 });

@@ -1319,13 +1319,15 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   const checkRewind = (
     found: Found,
     media: Media,
-    plan: { status?: ListStatus; progress?: number },
+    plan: { status?: ListStatus; progress?: number; progressVolumes?: number },
     language: TitleLanguage,
   ) => {
     if (!found.loose || media.mediaListEntry?.status !== "COMPLETED" || plan.status !== "CURRENT") return;
     const manga = typeOf(media) === "MANGA";
+    // Volumes alone (a manga's) say which volume, not which chapter.
+    const where = plan.progress === undefined ? `volume ${plan.progressVolumes}` : `${unit(media, 1)} ${plan.progress}`;
     throw new Error(
-      `${displayTitle(media.title, language)} is completed, and ${unit(media, 1)} ${plan.progress} would move it back to ${statusLabel("CURRENT", media)}. The name matched it only allowing for a typo: check it's the ${manga ? "manga" : "show"} the user meant, and if so, call again with its ID (${media.id}). For a ${manga ? "reread" : "rewatch"}, set the status to REPEATING.`,
+      `${displayTitle(media.title, language)} is completed, and ${where} would move it back to ${statusLabel("CURRENT", media)}. The name matched it only allowing for a typo: check it's the ${manga ? "manga" : "show"} the user meant, and if so, call again with its ID (${media.id}). For a ${manga ? "reread" : "rewatch"}, set the status to REPEATING.`,
     );
   };
 
