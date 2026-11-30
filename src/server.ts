@@ -1979,8 +1979,10 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   const undoLatest = async (count: number) => {
     if (journal.size === 0) return text("Nothing to undo: AniConnect hasn't changed the list since it started.");
     const viewer = await client.getViewer();
+    // Writes that finish after this, while the undo reads the entries, make it read that show again.
+    const readAt = user.saves;
     const groups = journal.take(count);
-    const body = await undoGroups(client, journal, groups, viewer, (id, fn) => inTurn(id, user.saves, () => fn()));
+    const body = await undoGroups(client, journal, groups, viewer, (id, fn) => inTurn(id, readAt, fn));
     const what =
       groups.length === 1 ? `the last change (${groups[0]!.tool})` : `the last ${groups.length} changes (${groups.map((g) => g.tool).join(", ")})`;
     const short = groups.length < count ? ` Only ${groups.length} could be undone; that's every change since AniConnect started.` : "";
