@@ -226,7 +226,7 @@ describe("taking a favorite out by name with no type (#107)", () => {
     fake.favorites = [FRIEREN, FRIEREN_MANGA];
     const r = await call("set_favorite", { anime: "frieren", favorite: false });
     expect(r.isError).toBe(true);
-    expect(r.text).toContain('"frieren" matches one of your favorite anime and one of your favorite manga.');
+    expect(r.text).toContain('"frieren" matches both your favorite anime and your favorite manga.');
     expect(r.text).toContain(`[${FRIEREN}]`);
     expect(r.text).toContain(`[${FRIEREN_MANGA}]`);
     expect(fake.favorites).toEqual([FRIEREN, FRIEREN_MANGA]);
@@ -238,4 +238,14 @@ describe("taking a favorite out by name with no type (#107)", () => {
     expect(r.isError).toBe(false);
     expect(fake.favorites).toEqual([FRIEREN_MANGA]);
   });
+});
+
+test("asks when several anime favorites and a manga favorite match, rather than taking the manga (#107 review)", async () => {
+  const frieren2 = findMedia("Sousou no Frieren 2nd Season").id;
+  fake.favorites = [FRIEREN, frieren2, FRIEREN_MANGA];
+  const r = await call("set_favorite", { anime: "frieren", favorite: false });
+  expect(r.isError).toBe(true);
+  expect(r.text).toContain("matches both your favorite anime and your favorite manga");
+  for (const id of [FRIEREN, frieren2, FRIEREN_MANGA]) expect(r.text).toContain(`[${id}]`);
+  expect(fake.favorites).toEqual([FRIEREN, frieren2, FRIEREN_MANGA]);
 });

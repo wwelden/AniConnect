@@ -731,16 +731,23 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
    * with only season 1 a favorite), else undefined, to resolve the name as usual. Not for an ID,
    * a link, or a name with a season or part in it, which say which show by themselves.
    */
-  const amongFavorites = async (input: string | number, type: MediaType, language: TitleLanguage): Promise<Found | undefined> => {
+  const amongFavorites = async (input: string | number, type: MediaType, language: TitleLanguage): Promise<Found | undefined> =>
+    oneFavorite(input, await favoriteMatches(input, type), language);
+
+  /** The favorites of `type` a plain name matches; undefined for a name that says which show by itself. */
+  const favoriteMatches = async (input: string | number, type: MediaType): Promise<Media[] | undefined> => {
     if (typeof input !== "string" || ANILIST_LINK.test(input.trim()) || /^\d+$/.test(input.trim())) return undefined;
     const q = parseQuery(input);
     const { hint } = q;
     if (hint.season !== undefined || hint.part !== undefined || hint.latest || hint.next || hint.movie) return undefined;
     const { media } = await client.getFavorites(type, FAVORITE_PAGES);
-    const matches = media.filter((m) => matchScore(m, q) >= 2);
-    if (matches.length !== 1) return undefined;
-    return { media: matches[0]!, note: `Matched "${input}" to ${displayTitle(matches[0]!.title, language)}, one of your favorites.\n` };
+    return media.filter((m) => matchScore(m, q) >= 2);
   };
+
+  const oneFavorite = (input: string | number, matches: Media[] | undefined, language: TitleLanguage): Found | undefined =>
+    matches?.length === 1
+      ? { media: matches[0]!, note: `Matched "${input}" to ${displayTitle(matches[0]!.title, language)}, one of your favorites.\n` }
+      : undefined;
 
   /**
    * `amongFavorites` for the type named, or with none named, among both the anime and the manga
@@ -748,10 +755,10 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
    */
   const amongBothFavorites = async (input: string | number, type: MediaType | undefined, language: TitleLanguage): Promise<Found | undefined> => {
     if (type) return amongFavorites(input, type, language);
-    const [anime, manga] = await Promise.all([amongFavorites(input, "ANIME", language), amongFavorites(input, "MANGA", language)]);
-    if (!anime || !manga) return anime ?? manga;
-    const candidates = [anime.media, manga.media];
-    const why = `"${input}" matches one of your favorite anime and one of your favorite manga.`;
+    const [anime, manga] = await Promise.all([favoriteMatches(input, "ANIME"), favoriteMatches(input, "MANGA")]);
+    if (!anime?.length || !manga?.length) return oneFavorite(input, anime?.length ? anime : manga, language);
+    const candidates = [...anime, ...manga];
+    const why = `"${input}" matches both your favorite anime and your favorite manga.`;
     const picked = ask && (await pick(ask, why, candidates, language));
     if (picked && "media" in picked) {
       return { media: picked.media, note: `The user picked ${displayTitle(picked.media.title, language)} from the matches for "${input}".\n` };
