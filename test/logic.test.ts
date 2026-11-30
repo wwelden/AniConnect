@@ -332,9 +332,18 @@ describe("manga (R0.17)", () => {
     expect(unit({ episodes: 12 }, 2)).toBe("episodes");
   });
 
-  test("the last chapter completes a manga", () => {
-    expect(planProgress(finished, reading, 147, today)).toEqual({ progress: 147, status: "COMPLETED", completedAt: today });
+  test("the last chapter completes a manga, with every volume, as Completed does (#106)", () => {
+    expect(planProgress(finished, reading, 147, today)).toEqual({ progress: 147, status: "COMPLETED", completedAt: today, progressVolumes: 13 });
     expect(planProgress(finished, reading, 41, today)).toEqual({ progress: 41 });
+    // A reread that reset the volumes ends with them all too.
+    const rereading = { ...reading, status: "REPEATING" as const, progressVolumes: 0, completedAt: earlier };
+    expect(planProgress(finished, rereading, 147, today)).toMatchObject({ status: "COMPLETED", progressVolumes: 13 });
+    // With no volume count on AniList, the volumes are left as they are.
+    expect(planProgress({ ...finished, volumes: null }, reading, 147, today)).not.toHaveProperty("progressVolumes");
+  });
+
+  test("the last chapter with another status named fills in no volumes", () => {
+    expect(planUpdate(finished, reading, { progress: 147, status: "PAUSED" }, today)).not.toHaveProperty("progressVolumes");
   });
 
   test("a releasing manga, with no chapter count, never completes", () => {
@@ -372,6 +381,14 @@ describe("manga (R0.17)", () => {
     expect(planVolumes(finished, { ...planned, status: "DROPPED" }, 3, today).status).toBe("CURRENT");
     expect(planVolumes(finished, reading, 13, today)).toEqual({ progressVolumes: 13 });
     expect(planVolumes(finished, planned, 0, today)).toEqual({ progressVolumes: 0 });
+  });
+
+  test("going back below a completed manga's volumes moves it back to reading, as chapters do (#106)", () => {
+    const done = { status: "COMPLETED" as const, progress: 147, progressVolumes: 13, startedAt: earlier, completedAt: earlier };
+    expect(planVolumes(finished, done, 5, today)).toEqual({ progressVolumes: 5, status: "CURRENT" });
+    expect(planVolumes(finished, done, 13, today)).toEqual({ progressVolumes: 13 });
+    // A manga completed with no volumes recorded isn't lowered by counting them.
+    expect(planVolumes(finished, { ...done, progressVolumes: 0 }, 5, today)).toEqual({ progressVolumes: 5 });
   });
 
   test("volumes past the last are refused; with no volume count, any goes", () => {
