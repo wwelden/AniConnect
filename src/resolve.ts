@@ -86,7 +86,14 @@ const ALIASES: Record<string, string> = {
   jojo: "jojo no kimyou na bouken",
 };
 
-const STOPWORDS = new Set(["the", "of", "a", "an", "ep", "eps", "episode", "episodes", "anime", "show", "series", "my"]);
+const STOPWORDS = new Set([
+  "the", "of", "a", "an", "ep", "eps", "episode", "episodes", "anime", "show", "series", "my",
+  // A manga's words, as an anime's are: "chainsaw man manga" is Chainsaw Man (#104).
+  "manga", "manhwa", "manhua", "novel", "novels", "ln", "chapter", "chapters", "ch", "volume", "volumes", "vol",
+]);
+
+/** Words that say a name means a manga (or light novel): "chainsaw man manga", "the mushoku tensei light novel". */
+export const MANGA_WORDS = /(?:^|\s)(?:manga|manhwa|manhua|light novels?|novels?|ln|chapters?|volumes?)(?:\s|$)/;
 
 const ORDINALS: Record<string, number> = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8,
@@ -116,6 +123,8 @@ export function parseQuery(raw: string): ParsedQuery {
   take(/ (\d+)(?:st|nd|rd|th) (?:part|cour|half) /, (m) => (hint.part = num(m[1]!)));
   take(new RegExp(` ${ORDINAL_WORD} (?:part|cour|half) `), (m) => (hint.part = num(m[1]!)));
   take(/ (?:movie|film) /, () => (hint.movie = true));
+  // "light" is no stopword on its own ("Light Yagami"), only before "novel".
+  take(/ light novels? /, () => {});
   take(/ (?:new|newest|latest|most recent|recent|current) (?:season|cour) /, () => (hint.latest = true));
   take(/ next (?:season|cour) /, () => (hint.next = true));
 

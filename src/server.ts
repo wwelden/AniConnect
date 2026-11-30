@@ -34,6 +34,7 @@ import {
   displayTitle,
   formatScore,
   matchesTitle,
+  normalize,
   planProgress,
   planStatus,
   planUpdate,
@@ -59,6 +60,7 @@ import {
 import {
   candidateLabel,
   describeCandidates,
+  MANGA_WORDS,
   matchScore,
   memo,
   parseQuery,
@@ -361,9 +363,19 @@ async function onMangaList(client: AniListClient, query: string, language: Title
   return r.kind === "match" ? [r.media] : r.kind === "ambiguous" ? r.candidates : [];
 }
 
+/**
+ * The type a name says by itself, with no type in the call: "chainsaw man manga", "the mushoku
+ * tensei light novel", "berserk volume 5" mean the manga. Not a link, which says it by its path.
+ */
+export function typeInName(input: string | number): MediaType | undefined {
+  if (typeof input !== "string" || ANILIST_LINK.test(input.trim())) return undefined;
+  return MANGA_WORDS.test(normalize(input)) ? "MANGA" : undefined;
+}
+
 /** Finds the show a tool call is about, or throws a message that tells the assistant what to do. */
 async function target(client: AniListClient, input: string | number, intent: Intent, options: TargetOptions = {}): Promise<Found> {
-  const { changes = true, fallback, ask, type, mangaCheck = true } = options;
+  const { changes = true, fallback, ask, mangaCheck = true } = options;
+  const type = options.type ?? typeInName(input);
   const source = options.source ?? clientSource(client, {}, type);
   const prefix = changes ? "Nothing was changed. " : "";
   const resolve = async (query: string, src: AnimeSource, language: TitleLanguage) => {
@@ -1392,7 +1404,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     },
     safe(async ({ anime, type, favorite }) => {
       const readAt = user.saves;
-      const named = namedType(type);
+      const named = namedType(type) ?? typeInName(anime);
       const viewer = await client.getViewer();
       // Named like a rating (the season the user watched, else AniList's best match); taken out,
       // first as the one favorite the name matches, since only a favorite can be taken out.
