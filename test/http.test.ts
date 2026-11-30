@@ -466,6 +466,8 @@ describe("authorization checks", () => {
     })}`;
     const { html, pending, cookie, res } = await consent(url);
     expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
+    // What a sign-in can change, all of it: the manga list and favorites too (#109).
+    expect(html).toContain("wants to manage your AniList anime and manga lists and your favorites through AniConnect");
     const favicon = await fetch(`${base}/favicon.svg`);
     expect(favicon.status).toBe(200);
     expect(favicon.headers.get("Content-Type")).toBe("image/svg+xml");
@@ -774,6 +776,11 @@ describe("rotating AUTH_SECRET", () => {
       confidentialCode: false,
     });
   });
+});
+
+test("the front page names everything AniConnect manages (#109)", async () => {
+  const res = await fetch(`${base}/`);
+  expect(await res.text()).toContain("an MCP server for your AniList anime and manga lists and favorites.");
 });
 
 describe("health", () => {

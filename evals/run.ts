@@ -63,6 +63,9 @@ interface RunResult {
   anilistRequests: number;
 }
 
+/** How long one model run may take before it's stopped and failed: a hung run would otherwise hold its worker forever. */
+const RUN_TIMEOUT_MS = 5 * 60_000;
+
 async function runCase(c: EvalCase): Promise<RunResult> {
   const dir = await mkdtemp(join(tmpdir(), "aniconnect-eval-"));
   const fake = personaFake();
@@ -93,8 +96,20 @@ async function runCase(c: EvalCase): Promise<RunResult> {
     ];
     const started = Date.now();
     const proc = Bun.spawn(cmd, { cwd: dir, stdout: "pipe", stderr: "pipe" });
-    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-    await proc.exited;
+    const collected = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    collected.catch(() => {}); // Abandoned on a timeout.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([collected, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), RUN_TIMEOUT_MS)))]);
+    clearTimeout(timer);
+    if (!done) {
+      // Killed outright, and its output left behind: a process (or one it started) can hold its pipes open.
+      proc.kill("SIGKILL");
+      return {
+        id: c.id, passed: false, detail: `timed out after ${RUN_TIMEOUT_MS / 60_000} minutes`, toolCalls: [], costUsd: 0,
+        durationMs: Date.now() - started, reply: "", model: "", transcript: [], unmodeled: [], anilistRequests: fake.calls.length,
+      };
+    }
+    const [out, err] = done;
 
     const toolCalls: string[] = [];
     const transcript: RunResult["transcript"] = [];
@@ -143,7 +158,8 @@ async function runCase(c: EvalCase): Promise<RunResult> {
 
     const final = fake.exportState();
     const changed = diff(initial.entries, final.entries, { before: initial.favorites, after: final.favorites });
-    const problem = gradeCase(c, changed, reply, toolCalls, { anyTool: !ownServer });
+    const toolResults = transcript.map((s) => s.result ?? "");
+    const problem = gradeCase(c, changed, reply, toolCalls, { anyTool: !ownServer, toolResults });
     return { ...base, passed: problem === null, detail: problem ?? "" };
   } finally {
     anilist.stop();

@@ -104,9 +104,15 @@ function monthNumber(word: string): number {
  * year before when its month comes later: "Dec 20 to Jan 5, 2025" starts in 2024.
  */
 function span(text: string, today: Day, after?: Day, before?: Day): [Day, Day] | null {
-  const t = text.trim();
+  // "this past week" is the past week, "this past weekend" the past weekend.
+  const t = text.trim().replace(/^this past /, "past ");
   let m: RegExpMatchArray | null;
-  if (t === "today") return [today, today];
+  // "now" ends a range: "2026-11-01 to now".
+  if (t === "today" || t === "now") return [today, today];
+  if (t === "the day before yesterday" || t === "day before yesterday") {
+    const d = shift(today, { days: -2 });
+    return [d, d];
+  }
   if (t === "yesterday") {
     const y = shift(today, { days: -1 });
     return [y, y];
@@ -195,9 +201,13 @@ function span(text: string, today: Day, after?: Day, before?: Day): [Day, Day] |
       year -= 1;
     }
     if (day !== null) {
-      const d = { year, month, day };
-      const check = shift(d, {});
-      return check.day === day ? [d, d] : null;
+      // A day some years lack (Feb 29) with no year named is the latest one there was, or at
+      // the end of a range the first one after its start.
+      for (let tries = 0; tries < (m[3] ? 1 : 8); tries++, year += after ? 1 : -1) {
+        const d: Day = { year, month, day };
+        if (shift(d, {}).day === day) return [d, d];
+      }
+      return null;
     }
     const first = { year, month, day: 1 };
     return [first, shift(first, { months: 1, days: -1 })];
@@ -208,7 +218,8 @@ function span(text: string, today: Day, after?: Day, before?: Day): [Day, Day] |
 /**
  * Reads a time range a model can copy from the user's words: "this week", "last month",
  * "March", "March 2025", "last 30 days", "2026-03-14", "March 1 to March 15", "since June",
- * "all time", "this weekend", "last night", "two days ago", "past few weeks", "5th of March".
+ * "all time", "this weekend", "last night", "two days ago", "past few weeks", "5th of March",
+ * "the day before yesterday", "March 1 - 15", "2026-11-01 to now", "this month to date".
  * Throws a readable error for anything else.
  */
 export function parsePeriod(period: string, now: number, timeZone: string): Range {
@@ -216,7 +227,9 @@ export function parsePeriod(period: string, now: number, timeZone: string): Rang
     .toLowerCase()
     .replace(/\s+/g, " ")
     .trim()
-    .replace(/^(in|during|from|over|for|on) /, "");
+    .replace(/^(in|during|from|over|for|on) /, "")
+    // "March 1 to date", "this year so far": open-ended, to today ("since" already is).
+    .replace(/ (?:to date|so far)$/, (_, offset: number, all: string) => (all.startsWith("since ") ? "" : " to now"));
   const today = dayOf(now, timeZone);
   const end = (d: Day) => startOf(shift(d, { days: 1 }), timeZone);
   const checked = (r: Range): Range => {
@@ -245,7 +258,9 @@ export function parsePeriod(period: string, now: number, timeZone: string): Rang
     // A year written once, at the end, covers the start too: "March 1 to March 15, 2025".
     const yearAtEnd = /\d{4}/.test(to) && !/\d{4}/.test(from) ? span(to, today) : null;
     const a = span(from, today, undefined, yearAtEnd?.[1]);
-    const b = yearAtEnd ?? (a && span(to, today, a[0]));
+    // A bare day at the end is in the start's month: "March 1 - 15".
+    const bareDay = /^\d{1,2}(?:st|nd|rd|th)?$/.test(to.trim()) && a ? `${MONTHS[a[0].month - 1]} ${to.trim()}` : to;
+    const b = yearAtEnd ?? (a && span(bareDay, today, a[0]));
     if (a && b) return checked({ start: startOf(a[0], timeZone), end: end(b[1]) });
   }
   throw new Error(
@@ -324,7 +339,7 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
   const about = o.show ? ` for ${o.show}` : "";
   if (activities.length === 0) {
     const note = o.range.start > 0 ? (o.zoneNote ?? "") : "";
-    return `No list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was watched: ${INCOMPLETE}${note}`;
+    return `No anime list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was watched: ${INCOMPLETE}${note}`;
   }
   const lines = [`List activity${about}, ${span} (${o.timeZone}), newest first:`];
   const thisYear = parts(o.now, o.timeZone).year;

@@ -170,13 +170,18 @@ export function planProgress(
   } else if (current === "COMPLETED" && !finished && lowered) {
     next = "CURRENT";
   }
-  return next ? { progress, status: next, ...transition(entry, next, today) } : { progress };
+  if (!next) return { progress };
+  const plan: ProgressPlan = { progress, status: next, ...transition(entry, next, today) };
+  // Completing a manga by its last chapter fills in its volumes, as setting it Completed does.
+  if (next === "COMPLETED" && typeOf(media) === "MANGA" && media.volumes) plan.progressVolumes = media.volumes;
+  return plan;
 }
 
 /**
  * A manga's volume count changing on its own ("I'm on volume 5"): reading a volume of something
- * planned, paused or dropped moves it to reading, like a chapter would. Volumes never complete
- * it: AniList's volume count can run ahead of the chapters it knows of.
+ * planned, paused or dropped moves it to reading, like a chapter would, and going back below the
+ * volumes of a completed manga moves it back to reading. Volumes never complete it: AniList's
+ * volume count can run ahead of the chapters it knows of.
  */
 export function planVolumes(
   media: Counted,
@@ -189,7 +194,8 @@ export function planVolumes(
   }
   const current = entry?.status;
   const starts = volumes > 0 && (current === undefined || current === "PLANNING" || current === "PAUSED" || current === "DROPPED");
-  return starts ? { progressVolumes: volumes, status: "CURRENT", ...transition(entry, "CURRENT", today) } : { progressVolumes: volumes };
+  const lowered = current === "COMPLETED" && volumes < (entry?.progressVolumes ?? 0);
+  return starts || lowered ? { progressVolumes: volumes, status: "CURRENT", ...transition(entry, "CURRENT", today) } : { progressVolumes: volumes };
 }
 
 /**
@@ -232,9 +238,10 @@ export function planUpdate(
 ): EntryPlan {
   let plan: EntryPlan = change.progress !== undefined ? planProgress(media, entry, change.progress, today) : {};
   if (change.status && change.status !== "COMPLETED" && plan.status === "COMPLETED") {
-    // The last episode would complete it, but the user named another status: no finish date or rewatch count.
+    // The last episode would complete it, but the user named another status: no finish date, rewatch count or volumes.
     delete plan.completedAt;
     delete plan.repeat;
+    delete plan.progressVolumes;
   }
   if (change.status) {
     const status = plan.status ?? entry?.status;

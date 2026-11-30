@@ -395,3 +395,19 @@ describe("adding many shows (addOnly, dryRun)", () => {
     expect(fake.entries.get(DANDADAN)).toMatchObject({ status: "CURRENT" });
   });
 });
+
+test("a write AniList may have saved before failing reads as not confirmed, not unchanged (#101)", async () => {
+  // AniList saves the change, then its gateway answers 502.
+  const flaky = async (url: string, init?: RequestInit) => {
+    const res = await fake.fetch(url, init!);
+    return /^\s*mutation/.test(JSON.parse(init!.body as string).query) ? new Response("<html>502</html>", { status: 502 }) : res;
+  };
+  const server = createServer(new AniListClient("test-token", flaky), { now: () => NOW });
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const c = new Client({ name: "test", version: "0" });
+  await Promise.all([server.connect(st), c.connect(ct)]);
+  const r = (await c.callTool({ name: "update_shows", arguments: { updates: [{ anime: "dandadan", score: 7 }] } })) as { content: { text: string }[] };
+  const text = r.content.map((x) => x.text).join("\n");
+  expect(text).toContain("Not confirmed: \"dandadan\": AniList returned HTTP 502 with a non-JSON body. The change may or may not have been saved");
+  expect(text).not.toContain("Not changed:");
+});

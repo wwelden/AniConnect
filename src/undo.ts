@@ -46,6 +46,8 @@ function isFavoriteChange(c: Change): c is FavoriteChange {
 export interface ChangeGroup {
   tool: string;
   changes: Change[];
+  /** Order on the journal, so groups put back after a failed undo go back where they were. */
+  seq?: number;
 }
 
 export function snapshot(entry: Partial<ListEntry> | null | undefined): Snapshot | null {
@@ -82,11 +84,12 @@ export const JOURNAL_LIMIT = 50;
 /** Changes made through this server, newest last, so they can be undone. Lives as long as the process. */
 export class Journal {
   private groups: ChangeGroup[] = [];
+  private recorded = 0;
 
   record(tool: string, changes: Change[]): void {
     const real = changes.filter((c) => (isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after)));
     if (real.length === 0) return;
-    this.groups.push({ tool, changes: real });
+    this.groups.push({ tool, changes: real, seq: ++this.recorded });
     if (this.groups.length > JOURNAL_LIMIT) this.groups.shift();
   }
 
@@ -95,9 +98,13 @@ export class Journal {
     return this.groups.splice(Math.max(0, this.groups.length - count)).reverse();
   }
 
-  /** Returns groups (newest first, as `take` gave them) that weren't undone after all. */
+  /**
+   * Returns groups (newest first, as `take` gave them) that weren't undone after all, each where
+   * it was: a change recorded while the undo ran stays the newest.
+   */
   putBack(groups: ChangeGroup[]): void {
     this.groups.push(...[...groups].reverse());
+    this.groups.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
   }
 
   get size(): number {
@@ -105,8 +112,11 @@ export class Journal {
   }
 }
 
-/** Runs a write on its show's turn, after the other writes to that show (see `inTurn` in server.ts). */
-export type OnTurn = <T>(mediaId: number, fn: () => Promise<T>) => Promise<T>;
+/**
+ * Runs a write on its show's turn, after the other writes to that show (see `inTurn` in
+ * server.ts); `stale` says another write to the show finished since the undo read it.
+ */
+export type OnTurn = <T>(mediaId: number, fn: (stale: boolean) => Promise<T>) => Promise<T>;
 
 /**
  * Puts each show back the way it was before the changes, newest first. A show changed
@@ -119,7 +129,7 @@ export async function undoGroups(
   journal: Journal,
   groups: ChangeGroup[],
   viewer: Viewer,
-  onTurn: OnTurn = (_id, fn) => fn(),
+  onTurn: OnTurn = (_id, fn) => fn(false),
 ): Promise<string> {
   const lines: string[] = [];
   let pending = groups.map((g) => ({ ...g, changes: [...g.changes] }));
@@ -141,7 +151,7 @@ export async function undoGroups(
       lines.push(
         isFavoriteChange(change)
           ? await undoFavorite(client, change, viewer, onTurn)
-          : await undoOne(client, change, current, viewer),
+          : await undoOne(client, change, current, viewer, onTurn),
       );
       group.changes.pop();
     }
@@ -170,7 +180,25 @@ function undoFavorite(client: AniListClient, change: FavoriteChange, viewer: Vie
   });
 }
 
-async function undoOne(
+/**
+ * Puts one entry back, unless it has been changed since. On the show's turn, like every other
+ * write to it, so a write running at the same time isn't lost: one that finished since the
+ * entries were read means reading this one again.
+ */
+function undoOne(
+  client: AniListClient,
+  change: EntryChange,
+  current: Map<number, ListEntry | null>,
+  viewer: Viewer,
+  onTurn: OnTurn,
+): Promise<string> {
+  return onTurn(change.mediaId, async (stale) => {
+    if (stale) current.set(change.mediaId, (await client.getMedia(change.mediaId)).mediaListEntry);
+    return undoEntry(client, change, current, viewer);
+  });
+}
+
+async function undoEntry(
   client: AniListClient,
   change: EntryChange,
   current: Map<number, ListEntry | null>,

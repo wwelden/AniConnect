@@ -221,6 +221,24 @@ describe("undo (R3.1)", () => {
     expect(fake.entries.get(DANDADAN)!.scoreRaw).toBe(0);
   });
 
+  test("an undo and a write to the same show at once take turns, so neither is lost (#100)", async () => {
+    await call("mark_episodes_watched", { anime: "dandadan" });
+    expect(fake.entries.get(DANDADAN)!.progress).toBe(8);
+    // Writes answer slower than reads, so the second mark saves while the undo is reading.
+    const original = fake.fetch;
+    fake.fetch = async (url, init) => {
+      const write = /^\s*mutation/.test(JSON.parse(init.body as string).query);
+      await new Promise((resolve) => setTimeout(resolve, write ? 30 : 5));
+      return original(url, init);
+    };
+    const [undo, mark] = await Promise.all([call("undo"), call("mark_episodes_watched", { anime: "dandadan" })]);
+    fake.fetch = original;
+    // The mark went first: the undo found the show changed since and left it alone.
+    expect(mark.text).toContain("episode 8 -> 9");
+    expect(undo.text).toContain("not undone, it has changed since");
+    expect(fake.entries.get(DANDADAN)!.progress).toBe(9);
+  });
+
   test("a removal AniList refuses stays on the journal to try again", async () => {
     await call("add_to_list", { anime: "chainsaw man" });
     const chainsaw = findMedia("Chainsaw Man").id;
@@ -240,6 +258,16 @@ describe("undo (R3.1)", () => {
 });
 
 describe("Journal", () => {
+  test("groups put back after a failed undo go back behind changes recorded meanwhile", () => {
+    const journal = new Journal();
+    const change = (mediaId: number) => [{ mediaId, title: { romaji: "x", english: null, native: null }, before: null, after: { status: "CURRENT" } as never }];
+    journal.record("a", change(1));
+    const taken = journal.take(1);
+    journal.record("b", change(2));
+    journal.putBack(taken);
+    expect(journal.take(2).map((g) => g.tool)).toEqual(["b", "a"]);
+  });
+
   test("keeps the newest changes only", () => {
     const journal = new Journal();
     const snap = { status: "CURRENT", progress: 1 } as never;

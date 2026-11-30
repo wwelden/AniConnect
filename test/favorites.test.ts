@@ -212,3 +212,40 @@ describe("search_my_list with favorites", () => {
     expect(r.text).toBe("`favorites` takes only `type`; call again without `status`.");
   });
 });
+
+describe("taking a favorite out by name with no type (#107)", () => {
+  test("finds a manga favorite, though the anime of the same name is on the list", async () => {
+    fake.favorites = [MOB, FRIEREN_MANGA];
+    const r = await call("set_favorite", { anime: "frieren", favorite: false });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Took Frieren: Beyond Journey’s End out of your favorite manga on AniList.");
+    expect(fake.favorites).toEqual([MOB]);
+  });
+
+  test("asks which one when the anime and the manga are both favorites", async () => {
+    fake.favorites = [FRIEREN, FRIEREN_MANGA];
+    const r = await call("set_favorite", { anime: "frieren", favorite: false });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('"frieren" matches both your favorite anime and your favorite manga.');
+    expect(r.text).toContain(`[${FRIEREN}]`);
+    expect(r.text).toContain(`[${FRIEREN_MANGA}]`);
+    expect(fake.favorites).toEqual([FRIEREN, FRIEREN_MANGA]);
+  });
+
+  test("with a type, only that type's favorites are looked at", async () => {
+    fake.favorites = [FRIEREN, FRIEREN_MANGA];
+    const r = await call("set_favorite", { anime: "frieren", type: "anime", favorite: false });
+    expect(r.isError).toBe(false);
+    expect(fake.favorites).toEqual([FRIEREN_MANGA]);
+  });
+});
+
+test("asks when several anime favorites and a manga favorite match, rather than taking the manga (#107 review)", async () => {
+  const frieren2 = findMedia("Sousou no Frieren 2nd Season").id;
+  fake.favorites = [FRIEREN, frieren2, FRIEREN_MANGA];
+  const r = await call("set_favorite", { anime: "frieren", favorite: false });
+  expect(r.isError).toBe(true);
+  expect(r.text).toContain("matches both your favorite anime and your favorite manga");
+  for (const id of [FRIEREN, frieren2, FRIEREN_MANGA]) expect(r.text).toContain(`[${id}]`);
+  expect(fake.favorites).toEqual([FRIEREN, frieren2, FRIEREN_MANGA]);
+});

@@ -129,6 +129,38 @@ describe("parsePeriod", () => {
   });
 });
 
+describe("more everyday phrases (#108)", () => {
+  test("\"this past\" reads as \"past\"", () => {
+    expect(range("this past week")).toEqual(range("past week"));
+    expect(range("this past weekend")).toEqual(range("past weekend"));
+  });
+
+  test("the day before yesterday", () => {
+    expect(range("the day before yesterday")).toEqual(["2026-11-15T00:00:00.000Z", "2026-11-16T00:00:00.000Z"]);
+    expect(range("day before yesterday")).toEqual(range("the day before yesterday"));
+  });
+
+  test("a range can end now or to date", () => {
+    expect(range("2026-11-01 to now")).toEqual(["2026-11-01T00:00:00.000Z", "2026-11-18T00:00:00.000Z"]);
+    expect(range("this month to date")).toEqual(range("this month"));
+    expect(range("this year so far")).toEqual(range("this year"));
+    expect(range("march 1 to date")).toEqual(["2026-03-01T00:00:00.000Z", "2026-11-18T00:00:00.000Z"]);
+    expect(range("since march 1 to date")).toEqual(range("march 1 to date"));
+  });
+
+  test("a bare day at the end of a range is in the start's month", () => {
+    expect(range("march 1 - 15")).toEqual(["2026-03-01T00:00:00.000Z", "2026-03-16T00:00:00.000Z"]);
+    expect(range("march 1st to 15th")).toEqual(range("march 1 - 15"));
+  });
+
+  test("Feb 29 with no year is the latest one there was", () => {
+    expect(range("feb 29")).toEqual(["2024-02-29T00:00:00.000Z", "2024-03-01T00:00:00.000Z"]);
+    expect(range("29th of february")).toEqual(range("feb 29"));
+    // With a year named, a day that year lacks is still refused.
+    expect(() => parsePeriod("feb 29 2026", NOW, "UTC")).toThrow("Couldn't read");
+  });
+});
+
 describe("describeActivity", () => {
   test("puts AniList's phrases in plain words", () => {
     expect(describeActivity({ status: "watched episode", progress: "3 - 5" })).toBe("watched episodes 3-5");
@@ -258,7 +290,7 @@ describe("watch_history tool", () => {
   test("an empty range says the feed may be incomplete, not that nothing was watched", async () => {
     const r = await call("watch_history", { period: "2026-11-01", timeZone: "UTC" });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain("No list activity found (Sun, Nov 1, 2026, UTC). That doesn't prove nothing was watched");
+    expect(r.text).toContain("No anime list activity found (Sun, Nov 1, 2026, UTC). That doesn't prove nothing was watched");
   });
 
   /** `n` One Piece episode updates, one every 6 hours back from `from` (an ISO time). */

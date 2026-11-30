@@ -1273,3 +1273,73 @@ describe("giving way, with made-up shows (R1.11, PR #87 review)", () => {
     expect(p.kind === "match" && p.media.id).toBe(2);
   });
 });
+
+describe("manga, with made-up entries (#102, #103)", () => {
+  const BASE = { type: "MANGA", status: "FINISHED", synonyms: [], isAdult: false, genres: [], seasonYear: null, episodes: null, chapters: 143, volumes: 14 };
+  const manga = (id: number, romaji: string, year: number, popularity: number, more: Partial<Media> = {}): Media =>
+    ({ ...BASE, id, format: "MANGA", title: { romaji, english: romaji, native: null }, startDate: { year, month: 1, day: 1 }, popularity, mediaListEntry: null, ...more }) as unknown as Media;
+  const edge = (relationType: string, m: Media) => ({
+    relationType,
+    node: { id: m.id, type: m.type, format: m.format, status: m.status, startDate: m.startDate, title: m.title },
+  });
+  const source = (all: Media[]): AnimeSource => ({
+    listMedia: async () => all.filter((m) => m.mediaListEntry).map((m) => ({ ...m, relations: undefined })),
+    search: async () => all.map((m) => ({ ...m, mediaListEntry: null })),
+    getRelated: async (ids) => all.filter((m) => ids.includes(m.id)),
+  });
+
+  test("after finishing a manga, a chapter goes to its sequel, as an episode does for an anime (#102)", async () => {
+    const first = manga(1, "Tokyo Ghoul", 2011, 100_000);
+    const re = manga(2, "Tokyo Ghoul:re", 2014, 60_000);
+    first.relations = { edges: [edge("SEQUEL", re)] } as Media["relations"];
+    re.relations = { edges: [edge("PREQUEL", first)] } as Media["relations"];
+    first.mediaListEntry = { status: "COMPLETED", progress: 143 } as Media["mediaListEntry"];
+    const r = await resolveAnime("tokyo ghoul", "progress", source([first, re]), "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(2);
+  });
+
+  test("a manga's novel adaptation marked as its sequel isn't where its chapters go (#102)", async () => {
+    const first = manga(1, "Tokyo Ghoul", 2011, 100_000);
+    const novel = manga(2, "Tokyo Ghoul:re novel", 2014, 60_000, { format: "NOVEL" });
+    first.relations = { edges: [edge("SEQUEL", novel)] } as Media["relations"];
+    novel.relations = { edges: [edge("PREQUEL", first)] } as Media["relations"];
+    first.mediaListEntry = { status: "COMPLETED", progress: 143 } as Media["mediaListEntry"];
+    const r = await resolveAnime("tokyo ghoul", "progress", source([first, novel]), "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(1);
+  });
+});
+
+describe("a manga and its light novel with one title (#103)", () => {
+  const BASE = { type: "MANGA", status: "RELEASING", synonyms: [], isAdult: false, genres: [], seasonYear: null, episodes: null, chapters: null, volumes: null, mediaListEntry: null };
+  const work = (id: number, format: string, month: number, popularity: number): Media =>
+    ({ ...BASE, id, format, title: { romaji: "Mushoku Tensei", english: "Mushoku Tensei", native: null }, startDate: { year: 2014, month, day: 1 }, popularity }) as unknown as Media;
+  const novel = work(1, "NOVEL", 1, 50_000);
+  const manga = work(2, "MANGA", 5, 80_000);
+  const source: AnimeSource = { listMedia: async () => [], search: async () => [novel, manga], getRelated: async () => [] };
+
+  for (const intent of ["progress", "add", "status"] as const) {
+    test(`${intent} asks which one, rather than taking the earlier`, async () => {
+      const r = await resolveAnime("mushoku tensei", intent, source, "ENGLISH");
+      expect(r.kind).toBe("ambiguous");
+      if (r.kind === "ambiguous") expect(r.candidates.map((m) => m.id).sort()).toEqual([1, 2]);
+    });
+  }
+
+  test("the format the name asks for picks between them (PR #111 review)", async () => {
+    const r = await resolveAnime("mushoku tensei light novel", "add", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(1);
+    const m = await resolveAnime("mushoku tensei manga", "add", source, "ENGLISH");
+    expect(m.kind === "match" && m.media.id).toBe(2);
+    // A novel titled with its format still wins when asked for, over the manga titled exactly.
+    const titled = { ...novel, title: { romaji: "Mushoku Tensei (Light Novel)", english: null, native: null } } as Media;
+    const t = await resolveAnime("mushoku tensei light novel", "add", { ...source, search: async () => [titled, manga] }, "ENGLISH");
+    expect(t.kind === "match" && t.media.id).toBe(1);
+  });
+
+  test("two parts of one manga still go to the first, said as a part, not a season", async () => {
+    const part2 = { ...manga, id: 3, startDate: { year: 2020, month: 1, day: 1 } } as Media;
+    const r = await resolveAnime("mushoku tensei", "add", { ...source, search: async () => [manga, part2] }, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(2);
+    expect(r.kind === "match" && r.why).toBe("it's the first part");
+  });
+});

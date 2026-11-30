@@ -43,6 +43,8 @@ export interface SeasonHint {
   latest?: boolean;
   /** "the next season": the one after the furthest season the user has started. */
   next?: boolean;
+  /** "the X light novel", "the X manga": which of a work's formats is meant, when it has several. */
+  format?: "NOVEL" | "MANGA";
 }
 
 export interface ParsedQuery {
@@ -86,7 +88,14 @@ const ALIASES: Record<string, string> = {
   jojo: "jojo no kimyou na bouken",
 };
 
-const STOPWORDS = new Set(["the", "of", "a", "an", "ep", "eps", "episode", "episodes", "anime", "show", "series", "my"]);
+const STOPWORDS = new Set([
+  "the", "of", "a", "an", "ep", "eps", "episode", "episodes", "anime", "show", "series", "my",
+  // A manga's words, as an anime's are: "chainsaw man manga" is Chainsaw Man (#104).
+  "manga", "manhwa", "manhua", "novel", "novels", "ln", "chapter", "chapters", "ch", "volume", "volumes", "vol",
+]);
+
+/** Words that say a name means a manga (or light novel): "chainsaw man manga", "the mushoku tensei light novel". */
+export const MANGA_WORDS = /(?:^|\s)(?:manga|manhwa|manhua|light novels?|novels?|ln|chapters?|ch|volumes?|vol)(?:\s|$)/;
 
 const ORDINALS: Record<string, number> = {
   first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8,
@@ -116,6 +125,13 @@ export function parseQuery(raw: string): ParsedQuery {
   take(/ (\d+)(?:st|nd|rd|th) (?:part|cour|half) /, (m) => (hint.part = num(m[1]!)));
   take(new RegExp(` ${ORDINAL_WORD} (?:part|cour|half) `), (m) => (hint.part = num(m[1]!)));
   take(/ (?:movie|film) /, () => (hint.movie = true));
+  // "light" is no stopword on its own ("Light Yagami"), only before "novel". The words also say
+  // which format is meant, since a novel and its manga can share a title (#103).
+  take(/ light novels? /, () => (hint.format = "NOVEL"));
+  if (/ (?:novels?|ln) /.test(q)) hint.format = "NOVEL";
+  else if (/ (?:manga|manhwa|manhua) /.test(q)) hint.format ??= "MANGA";
+  // A chapter or volume with its number says where the user is, not which manga: "berserk volume 5".
+  while (/ (?:chapters?|ch|volumes?|vol) \d+ /.test(q)) take(/ (?:chapters?|ch|volumes?|vol) \d+ /, () => {});
   take(/ (?:new|newest|latest|most recent|recent|current) (?:season|cour) /, () => (hint.latest = true));
   take(/ next (?:season|cour) /, () => (hint.next = true));
 
@@ -677,6 +693,9 @@ async function resolveParsed(
   }
 
   pool = preferSeries(pool, q.hint);
+  // A format the name asked for ("the X light novel"), when any match has it.
+  const asked = q.hint.format && pool.filter((s) => s.media.format === q.hint.format);
+  if (asked && asked.length) pool = asked;
   if (intent === "remove") pool = pool.filter((s) => s.media.mediaListEntry);
 
   if (pool.length === 0) {
@@ -950,17 +969,21 @@ function leftToWatch(show: Media[], statusOf: (m: Media) => Status, intent: Inte
 /**
  * Which of `wanted` follow `from` through SEQUEL edges, movies included (season 1, the movie,
  * season 2). Stops once all are found or after 15 anime, fetching only what isn't known yet.
+ * A manga's sequels are the ones of its own format (a manga's next manga, a novel's next novel),
+ * not an adaptation.
  */
 async function sequelsReached(from: Media[], wanted: number[], source: AnimeSource, fetched: Media[]): Promise<Set<number>> {
   const { learn, full } = relationLookup(source, fetched);
   from.forEach(learn);
+  const type = typeOf(from[0] ?? {});
+  const formats = type === "MANGA" ? new Set(from.map((m) => m.format ?? "")) : CHAIN_FORMATS;
   const found = new Set<number>();
   const seen = new Set(from.map((m) => m.id));
   const queue = from.map((m) => m.id);
   while (queue.length && found.size < wanted.length && seen.size < 15) {
     const edges: RelationEdge[] = (await full(queue.shift()!))?.relations?.edges ?? [];
     for (const e of edges) {
-      if (e.relationType !== "SEQUEL" || e.node.type !== "ANIME" || !CHAIN_FORMATS.has(e.node.format ?? "")) continue;
+      if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
       if (seen.has(e.node.id)) continue;
       seen.add(e.node.id);
       queue.push(e.node.id);
@@ -1042,11 +1065,24 @@ function pick(query: string, intent: Intent, pool: Scored[]): Picked {
   // Several equally likely seasons of one franchise, none of them in progress on the list:
   // the earliest is the natural reading ("add Frieren" means season 1; after finishing
   // season 1, "watched episode 2 of Frieren" means season 2).
-  if ((intent === "add" || status(top.media) === "NONE") && sameFranchise(tied.map((s) => s.media))) {
+  // Not a manga and its light novel, which share a title but are different works.
+  const oneFormat = new Set(tied.map((s) => s.media.format)).size === 1;
+  if ((intent === "add" || status(top.media) === "NONE") && oneFormat && sameFranchise(tied.map((s) => s.media))) {
     const first = tied[0]!.media;
+    const manga = typeOf(first) === "MANGA";
     // Only an episode update means "the next one to watch"; otherwise it's simply the earliest, season 1.
-    const why = intent === "progress" ? "it's the next season, and not on your list yet" : "it's the first season";
+    const why =
+      intent === "progress"
+        ? manga ? "it's the next part, and not on your list yet" : "it's the next season, and not on your list yet"
+        : manga ? "it's the first part" : "it's the first season";
     return { kind: "match", media: first, why };
+  }
+  if (!oneFormat && tied.every((s) => typeOf(s.media) === "MANGA") && sameFranchise(tied.map((s) => s.media))) {
+    return {
+      kind: "ambiguous",
+      candidates: tied.slice(0, MAX_CANDIDATES).map((s) => s.media),
+      why: `"${query}" is the title of more than one work (a manga and a light novel, say).`,
+    };
   }
 
   return {
@@ -1166,13 +1202,13 @@ function relationLookup(source: AnimeSource, fetched: Media[]) {
     known.set(m.id, { ...keep, mediaListEntry: m.mediaListEntry ?? had?.mediaListEntry ?? null });
   };
   fetched.forEach(learn);
-  /** Fetches anime with their relations, and their related anime in full, in one request. */
+  /** Fetches anime (or manga) with their relations, and their related ones in full, in one request. */
   const load = async (ids: number[]) => {
     for (const m of await source.getRelated(ids)) {
       learn(m);
       for (const edge of m.relations?.edges ?? []) {
         const node = edge.node as RelationEdge["node"] & Partial<Media>;
-        if (node.type === "ANIME" && node.relations) learn(node as Media);
+        if (node.relations) learn(node as Media);
       }
     }
   };

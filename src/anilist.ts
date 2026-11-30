@@ -319,6 +319,14 @@ const SERVER_ERROR_RETRIES = 1;
 
 const isWrite = (query: string) => /^\s*mutation/.test(query);
 
+/** Said with a write that failed without a clear answer: AniList may have saved it before failing. */
+const MAYBE_SAVED = "The change may or may not have been saved; check the list before trying again.";
+
+/** A failed write's error, saying it may have been saved, so it isn't simply sent again. */
+function maybeSaved(err: AniListError): AniListError {
+  return new AniListError(`${err.message.replace(/\.?\s*$/, ".")} ${MAYBE_SAVED}`, err.status);
+}
+
 /**
  * Keeps the AniList clients that share it under AniList's limit: each request books the next
  * free slot in a sliding window, in the order requests arrive (so one user's burst waits its
@@ -617,7 +625,8 @@ export class AniListClient {
       const result = await this.attempt<T>(query, variables);
       if ("data" in result) return result.data;
       if ("failed" in result) {
-        if (isWrite(query) || failed++ >= SERVER_ERROR_RETRIES) throw result.failed;
+        if (isWrite(query)) throw maybeSaved(result.failed);
+        if (failed++ >= SERVER_ERROR_RETRIES) throw result.failed;
         await this.sleep(RETRY_PAUSE_MS);
         continue;
       }
@@ -713,7 +722,9 @@ export class AniListClient {
       // The signal also covers reading the body, so a stall there ends up here.
       if (signal.aborted) throw timedOut();
       if (res.status === 401) return this.rejectToken("HTTP 401");
-      return fail(new AniListError(`AniList returned HTTP ${res.status} with a non-JSON body.`));
+      const err = new AniListError(`AniList returned HTTP ${res.status} with a non-JSON body.`);
+      // A write answered with something other than AniList's JSON may have been saved, whatever the status.
+      return isWrite(query) ? { failed: err } : fail(err);
     }
 
     // Validation errors carry their real reason in `validation`, e.g. {"id": ["The selected id is invalid."]}.

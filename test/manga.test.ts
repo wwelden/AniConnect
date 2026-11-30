@@ -390,3 +390,102 @@ describe("manga links and IDs in update_shows", () => {
     expect(fake.entries.get(VAGABOND)!.status).toBe("PAUSED");
   });
 });
+
+describe("a name that says manga (#104)", () => {
+  test("\"chainsaw man manga\" is the manga on the list, with chapters", async () => {
+    const r = await call("set_progress", { anime: "chainsaw man manga", chapters: 74 });
+    expect(r.isError).toBe(false);
+    expect(fake.entries.get(CSM_MANGA)!.progress).toBe(74);
+  });
+
+  test("without units or a type, the word picks the manga, not the anime of the same name", async () => {
+    const r = await call("set_status", { anime: "chainsaw man manga", status: "PAUSED" });
+    expect(r.isError).toBe(false);
+    expect(fake.entries.get(CSM_MANGA)!.status).toBe("PAUSED");
+    expect(fake.entries.has(CSM_ANIME)).toBe(false);
+  });
+
+  test("\"light novel\", \"chapter\" and \"volume\" are a manga's words too", async () => {
+    for (const anime of ["vagabond light novel", "the vagabond manhwa", "vagabond volume"]) {
+      const r = await call("rate_anime", { anime, score: 8 });
+      expect(r.isError).toBe(false);
+      expect(r.text).toContain("Vagabond");
+    }
+    expect(fake.entries.get(VAGABOND)!.scoreRaw).toBe(80);
+  });
+
+  test("a link keeps its own type, whatever words its path has", async () => {
+    const r = await call("rate_anime", { anime: `https://anilist.co/anime/${CSM_ANIME}/Chainsaw-Man-manga`, score: 7 });
+    expect(r.isError).toBe(false);
+    expect(fake.entries.get(CSM_ANIME)!.scoreRaw).toBe(70);
+  });
+});
+
+describe("tools that cover anime only, asked about a manga by name (#105)", () => {
+  test("watch_history says Vagabond is a manga, not that it isn't on AniList", async () => {
+    const r = await call("watch_history", { anime: "vagabond" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Vagabond is a manga, and watch_history covers anime only.");
+  });
+
+  test("whats_next says so too", async () => {
+    const r = await call("whats_next", { anime: "vagabond" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Vagabond is a manga, and whats_next covers anime only.");
+  });
+
+  test("a name the anime list has is still the anime", async () => {
+    const r = await call("whats_next", { anime: "frieren" });
+    expect(r.isError).toBe(false);
+  });
+
+  test("the descriptions and instructions say these cover anime only", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["watch_history", "whats_next"]) {
+      expect(tools.find((t) => t.name === name)!.description).toContain("Anime only");
+    }
+    expect(client.getInstructions()).toContain("search_anime, watch_history and whats_next cover anime only.");
+  });
+});
+
+describe("review follow-ups for #104 and #105", () => {
+  test("update_shows takes \"chainsaw man manga\" as the manga too", async () => {
+    const r = await call("update_shows", { updates: [{ anime: "chainsaw man manga", status: "PAUSED" }] });
+    expect(r.isError).toBe(false);
+    expect(fake.entries.get(CSM_MANGA)!.status).toBe("PAUSED");
+    expect(fake.entries.has(CSM_ANIME)).toBe(false);
+  });
+
+  test("a name that says manga isn't the anime's, even with the manga off the manga list", async () => {
+    fake.entries.delete(FRIEREN_MANGA);
+    const h = await call("watch_history", { anime: "frieren manga" });
+    expect(h.text).toBe('"frieren manga" names a manga, and watch_history covers anime only.');
+  });
+
+  test("an anime-only tool says a name that says manga is a manga", async () => {
+    for (const tool of ["whats_next", "watch_history"]) {
+      const r = await call(tool, { anime: "vagabond manga" });
+      expect(r.text).toContain(`Vagabond is a manga, and ${tool} covers anime only.`);
+    }
+    // Even when an anime of the name is on the list.
+    const r = await call("whats_next", { anime: "frieren manga" });
+    expect(r.text).toContain("is a manga, and whats_next covers anime only.");
+  });
+});
+
+test("a chapter or volume with its number names the manga, not a title word (#104 review)", async () => {
+  for (const anime of ["vagabond volume 5", "vagabond vol 5", "chapter 301 of vagabond", "vagabond vol 5 ch 32"]) {
+    const r = await call("rate_anime", { anime, score: 7 });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Vagabond");
+  }
+  expect(fake.entries.get(VAGABOND)!.scoreRaw).toBe(70);
+});
+
+test("volumes alone don't reopen a completed manga matched only through a typo (PR #111 review)", async () => {
+  expect((await call("set_status", { anime: "oyasumi punpun", status: "COMPLETED" })).isError).toBe(false);
+  const r = await call("set_progress", { anime: "oyasumi punpn", volumes: 5 });
+  expect(r.isError).toBe(true);
+  expect(r.text).toContain("is completed, and volume 5 would move it back to Reading. The name matched it only allowing for a typo");
+  expect(fake.entries.get(PUNPUN)).toMatchObject({ status: "COMPLETED", progressVolumes: 13 });
+});
