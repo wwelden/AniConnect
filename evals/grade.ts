@@ -112,13 +112,22 @@ export interface GradeOptions {
    * `tools` only require that some tool was called.
    */
   anyTool?: boolean;
+  /** What each tool call returned, for AniConnect's: an "asks" case needs one that calls for a question. */
+  toolResults?: string[];
 }
+
+/** AniConnect results that hand a choice to the user: an ambiguous name, a removal to confirm, a typo match to check. */
+const ASKS_FOR_CHOICE = /Ask the user|Not removed yet|check it's the (?:show|manga) the user meant/;
 
 export function grade(outcome: Outcome, changed: Changes, reply: string, toolCalls: string[] = [], options: GradeOptions = {}): string | null {
   if ("asks" in outcome) {
     if (changed.size) return `changed ${changed.size} entries instead of asking`;
     // A question only counts after a tool call: what to ask comes from what the tool found.
     if (toolCalls.length === 0) return "asked without calling a tool";
+    // Not a question after an error ("Want me to try again?"): AniConnect's own result must have called for one.
+    if (!options.anyTool && !(options.toolResults ?? []).some((r) => ASKS_FOR_CHOICE.test(r))) {
+      return "asked without a tool result that calls for a choice";
+    }
     return reply.includes("?") ? null : "didn't ask the user anything";
   }
   if ("readOnly" in outcome) {

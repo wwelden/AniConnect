@@ -96,14 +96,20 @@ async function runCase(c: EvalCase): Promise<RunResult> {
     ];
     const started = Date.now();
     const proc = Bun.spawn(cmd, { cwd: dir, stdout: "pipe", stderr: "pipe" });
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      proc.kill();
-    }, RUN_TIMEOUT_MS);
-    const [out, err] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text()]);
-    await proc.exited;
+    const collected = Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited]);
+    collected.catch(() => {}); // Abandoned on a timeout.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const done = await Promise.race([collected, new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), RUN_TIMEOUT_MS)))]);
     clearTimeout(timer);
+    if (!done) {
+      // Killed outright, and its output left behind: a process (or one it started) can hold its pipes open.
+      proc.kill("SIGKILL");
+      return {
+        id: c.id, passed: false, detail: `timed out after ${RUN_TIMEOUT_MS / 60_000} minutes`, toolCalls: [], costUsd: 0,
+        durationMs: Date.now() - started, reply: "", model: "", transcript: [], unmodeled: [], anilistRequests: fake.calls.length,
+      };
+    }
+    const [out, err] = done;
 
     const toolCalls: string[] = [];
     const transcript: RunResult["transcript"] = [];
@@ -146,14 +152,14 @@ async function runCase(c: EvalCase): Promise<RunResult> {
     const unmodeled = [...fake.unmodeled];
     const anilistRequests = fake.calls.length;
     const base = { id: c.id, toolCalls, costUsd, durationMs: Date.now() - started, reply, model, transcript, unmodeled, anilistRequests };
-    if (timedOut) return { ...base, passed: false, detail: `timed out after ${RUN_TIMEOUT_MS / 60_000} minutes` };
     if (proc.exitCode !== 0) {
       return { ...base, passed: false, detail: `claude exited ${proc.exitCode}: ${err.trim().slice(0, 300)}` };
     }
 
     const final = fake.exportState();
     const changed = diff(initial.entries, final.entries, { before: initial.favorites, after: final.favorites });
-    const problem = gradeCase(c, changed, reply, toolCalls, { anyTool: !ownServer });
+    const toolResults = transcript.map((s) => s.result ?? "");
+    const problem = gradeCase(c, changed, reply, toolCalls, { anyTool: !ownServer, toolResults });
     return { ...base, passed: problem === null, detail: problem ?? "" };
   } finally {
     anilist.stop();

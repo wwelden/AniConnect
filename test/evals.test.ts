@@ -61,7 +61,11 @@ describe("eval cases", () => {
           expect(gradeCase(c, applyChanges(o.changes), "Done.")).toBeNull();
         }
         if ("asks" in o) {
-          expect(gradeCase(c, applyChanges([]), "Which season do you mean?", ["update_shows"])).toBeNull();
+          const results = { toolResults: ['Nothing was changed. "x" matches 2 shows equally well. Ask the user which one they mean'] };
+          expect(gradeCase(c, applyChanges([]), "Which season do you mean?", ["update_shows"], results)).toBeNull();
+          // A question after a tool error isn't one either (#110).
+          const error = { toolResults: ["AniList returned HTTP 502."] };
+          if (outcomes.every((x) => !("readOnly" in x))) expect(gradeCase(c, applyChanges([]), "Want me to try again?", ["update_shows"], error)).not.toBeNull();
           // A question with no tool call behind it isn't the asking the case wants (#110).
           if (outcomes.every((x) => !("readOnly" in x))) expect(gradeCase(c, applyChanges([]), "Which season do you mean?")).not.toBeNull();
         }
