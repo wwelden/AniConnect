@@ -166,7 +166,7 @@ export const CASES: EvalCase[] = [
 
   // Reading the list.
   { id: "read-watching", prompt: "what am I watching right now?", idealCalls: 1,
-    expect: { readOnly: true, mentions: ["Dandadan", "One Piece", "Jujutsu Kaisen"] } },
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Dandadan", "One Piece", "Jujutsu Kaisen"] } },
   { id: "read-planned", prompt: "Is the second season of Spy x Family on my list?",
     expect: { readOnly: true, tools: ["search_my_list"], mentions: ["plan"] } },
   { id: "read-top-rated", prompt: "What are my three highest-rated shows?", idealCalls: 1,

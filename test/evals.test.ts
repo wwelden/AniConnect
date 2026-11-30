@@ -89,8 +89,8 @@ describe("eval cases", () => {
   test("mentions ignore spacing and case", () => {
     const c = CASES.find((x) => x.id === "read-watching")!;
     const reply = "You're watching DAN DA DAN, ONE PIECE and JUJUTSU KAISEN Season 2.";
-    expect(gradeCase(c, applyChanges([]), reply)).toBeNull();
-    expect(gradeCase(c, applyChanges([]), "You're watching ONE PIECE.")).not.toBeNull();
+    expect(gradeCase(c, applyChanges([]), reply, ["search_my_list"])).toBeNull();
+    expect(gradeCase(c, applyChanges([]), "You're watching ONE PIECE.", ["search_my_list"])).not.toBeNull();
   });
 
   test("mentions start at a word boundary", () => {
