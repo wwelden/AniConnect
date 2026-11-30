@@ -142,7 +142,7 @@ To take back a change (the user says "undo that" or that you got it wrong), call
 
 To add many shows (an import from a spreadsheet or another site), use update_shows with addOnly, so shows already on the list are never changed, and call it with dryRun first to check what each name matches. In a call about several shows, names that need a choice come back with their candidates while the rest are saved: ask the user about them together.
 
-The same tools manage the user's AniList manga list. When the user is talking about a manga or light novel (they say manga, chapter, volume, or that they read it), pass type "manga", and chapters and volumes rather than episodes ("I read chapter 74 of Chainsaw Man" is set_progress with chapters 74). Without a type a name means the anime, except that a name only on the user's manga list comes back with both to choose from.`;
+The same tools manage the user's AniList manga list. When the user is talking about a manga or light novel (they say manga, chapter, volume, or that they read it), pass type "manga", and chapters and volumes rather than episodes ("I read chapter 74 of Chainsaw Man" is set_progress with chapters 74). Without a type a name means the anime, except that a name only on the user's manga list comes back with both to choose from. search_anime, watch_history and whats_next cover anime only.`;
 
 /** The short form of INSTRUCTIONS on each write tool, for clients that don't show instructions (R2.2). */
 const BY_NAME = " Takes the show's name; don't search first.";
@@ -268,7 +268,7 @@ function checkType(media: Media, type: MediaType | undefined, language: TitleLan
   );
 }
 
-/** Refuses a tool that works on anime only being given a manga (by its ID or link). */
+/** Refuses a tool that works on anime only being given a manga (by its ID, its link, or a name only the manga list has). */
 function animeOnly(media: Media, what: string, language: TitleLanguage): void {
   if (typeOf(media) === "MANGA") {
     throw new Error(`${displayTitle(media.title, language)} is a manga, and ${what} covers anime only.`);
@@ -349,6 +349,11 @@ interface TargetOptions {
   type?: MediaType;
   /** false: no look at the manga list, for a read that covers anime only. */
   mangaCheck?: boolean;
+  /**
+   * A read that covers anime only, by its tool name: a name that matches no anime but a manga on
+   * the user's manga list says so, rather than that nothing was found.
+   */
+  animeOnly?: string;
 }
 
 /**
@@ -423,6 +428,10 @@ async function target(client: AniListClient, input: string | number, intent: Int
     // Ambiguous: falls through to ask, listing only the titled shows.
   } else {
     r = await resolve(input, source, titleLanguage);
+    if (r.kind === "none" && options.animeOnly && type !== "MANGA") {
+      const manga = await onMangaList(client, input, titleLanguage);
+      if (manga.length) animeOnly(manga[0]!, options.animeOnly, titleLanguage);
+    }
     // No type named, and the anime matched isn't on the user's list (or none matched): the user may
     // mean a manga they're reading. One request, for the manga list, and only then.
     const anime = r.kind === "match" ? [r.media] : r.kind === "ambiguous" ? r.candidates : [];
@@ -1109,7 +1118,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     {
       title: "What to watch next",
       description:
-        "What the user can watch next: aired episodes they haven't seen for each show they're watching and how long they take, when the next episodes air, shows on hold with episodes left, and the next season of shows they've finished. Pass `anime` to ask about one show (\"what's Frieren about?\", \"when's the next Apothecary Diaries episode?\", \"is there more Frieren?\", \"where can I watch it?\"); that answer also gives its synopsis, genres, studio and the sites streaming it.",
+        "What the user can watch next: aired episodes they haven't seen for each show they're watching and how long they take, when the next episodes air, shows on hold with episodes left, and the next season of shows they've finished. Pass `anime` to ask about one show (\"what's Frieren about?\", \"when's the next Apothecary Diaries episode?\", \"is there more Frieren?\", \"where can I watch it?\"); that answer also gives its synopsis, genres, studio and the sites streaming it. Anime only: not for the manga list.",
       inputSchema: {
         anime: anime.optional(),
         timeZone: z
@@ -1132,7 +1141,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       if (anime !== undefined) {
         // "show" ranks everything on the list above the rest of AniList, so a finished
         // show is described (with its next season) rather than a similarly named one.
-        const { media, note } = await find(anime, "show", { source, changes: false });
+        const { media, note } = await find(anime, "show", { source, changes: false, animeOnly: "whats_next" });
         animeOnly(media, "whats_next", titleLanguage);
         const show =
           media.relations && media.externalLinks !== undefined
@@ -1165,7 +1174,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     {
       title: "Watch history",
       description:
-        "What the user watched and when, from their AniList activity feed: episodes logged, shows finished, started, dropped or put on hold, newest first, in a time range (\"what did I watch this week?\"). Pass `finished: true` for the shows finished in it (\"what did I finish this year?\"), and `anime` for one show's history (\"when did I finish Frieren?\").",
+        "What the user watched and when, from their AniList activity feed: episodes logged, shows finished, started, dropped or put on hold, newest first, in a time range (\"what did I watch this week?\"). Pass `finished: true` for the shows finished in it (\"what did I finish this year?\"), and `anime` for one show's history (\"when did I finish Frieren?\"). Anime only: the feed it reads holds no manga reading.",
       inputSchema: {
         period: z
           .string()
@@ -1193,7 +1202,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       // rest of AniList only for a title with a mark the listed one lacks, R1.13): one request (R5.2). A show removed from the list still
       // has history in the feed, so a name the list doesn't have is looked up on AniList.
       const show =
-        anime === undefined ? undefined : await find(anime, "remove", { changes: false, fallback: "lookup", mangaCheck: false });
+        anime === undefined ? undefined : await find(anime, "remove", { changes: false, fallback: "lookup", mangaCheck: false, animeOnly: "watch_history" });
       const { titleLanguage } = await client.getViewer(); // cached: getMyActivity needs it too
       if (show) animeOnly(show.media, "watch_history", titleLanguage);
       // Up to HISTORY_PAGES feed pages (HISTORY_MAX_PAGES after a list import), and for

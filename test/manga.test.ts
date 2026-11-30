@@ -420,3 +420,30 @@ describe("a name that says manga (#104)", () => {
     expect(fake.entries.get(CSM_ANIME)!.scoreRaw).toBe(70);
   });
 });
+
+describe("tools that cover anime only, asked about a manga by name (#105)", () => {
+  test("watch_history says Vagabond is a manga, not that it isn't on AniList", async () => {
+    const r = await call("watch_history", { anime: "vagabond" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Vagabond is a manga, and watch_history covers anime only.");
+  });
+
+  test("whats_next says so too", async () => {
+    const r = await call("whats_next", { anime: "vagabond" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain("Vagabond is a manga, and whats_next covers anime only.");
+  });
+
+  test("a name the anime list has is still the anime", async () => {
+    const r = await call("whats_next", { anime: "frieren" });
+    expect(r.isError).toBe(false);
+  });
+
+  test("the descriptions and instructions say these cover anime only", async () => {
+    const { tools } = await client.listTools();
+    for (const name of ["watch_history", "whats_next"]) {
+      expect(tools.find((t) => t.name === name)!.description).toContain("Anime only");
+    }
+    expect(client.getInstructions()).toContain("search_anime, watch_history and whats_next cover anime only.");
+  });
+});

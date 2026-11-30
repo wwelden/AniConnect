@@ -258,7 +258,7 @@ describe("watch_history tool", () => {
   test("an empty range says the feed may be incomplete, not that nothing was watched", async () => {
     const r = await call("watch_history", { period: "2026-11-01", timeZone: "UTC" });
     expect(r.isError).toBe(false);
-    expect(r.text).toContain("No list activity found (Sun, Nov 1, 2026, UTC). That doesn't prove nothing was watched");
+    expect(r.text).toContain("No anime list activity found (Sun, Nov 1, 2026, UTC). That doesn't prove nothing was watched");
   });
 
   /** `n` One Piece episode updates, one every 6 hours back from `from` (an ISO time). */

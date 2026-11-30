@@ -324,7 +324,7 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
   const about = o.show ? ` for ${o.show}` : "";
   if (activities.length === 0) {
     const note = o.range.start > 0 ? (o.zoneNote ?? "") : "";
-    return `No list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was watched: ${INCOMPLETE}${note}`;
+    return `No anime list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was watched: ${INCOMPLETE}${note}`;
   }
   const lines = [`List activity${about}, ${span} (${o.timeZone}), newest first:`];
   const thisYear = parts(o.now, o.timeZone).year;

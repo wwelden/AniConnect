@@ -1332,7 +1332,7 @@ describe("the UTC note on the hosted server appears only with a time or day it a
 
   test("watch_history: not for an all-time answer with nothing dated in it", async () => {
     const empty = await call("watch_history", { anime: 145064 });
-    expect(empty.text).toContain("No list activity for JUJUTSU KAISEN Season 2 found (all time, UTC)");
+    expect(empty.text).toContain("No anime list activity for JUJUTSU KAISEN Season 2 found (all time, UTC)");
     expect(empty.text).not.toContain(NOTE);
     fake.seedActivity(HISTORY);
     const dated = await call("watch_history", { anime: 145064 });
@@ -1342,7 +1342,7 @@ describe("the UTC note on the hosted server appears only with a time or day it a
 
   test("watch_history: always for a range of days, which were read in UTC", async () => {
     const r = await call("watch_history", { period: "this week" });
-    expect(r.text).toContain("No list activity found");
+    expect(r.text).toContain("No anime list activity found");
     expect(r.text).toContain(NOTE);
   });
 
