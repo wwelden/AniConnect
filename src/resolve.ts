@@ -298,7 +298,12 @@ export function matchScore(m: Media, q: ParsedQuery, own = false): number {
 }
 
 export const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA"]);
-const FORMAT_ORDER: Record<string, number> = { TV: 0, ONA: 1, TV_SHORT: 2, MOVIE: 3, OVA: 3, SPECIAL: 3, MUSIC: 4 };
+/**
+ * Which format a name means when it fits several equally well. A manga and a light novel rank
+ * together: they're different works, so a tie between them asks (see `pick`); a one-shot,
+ * like a movie, comes after the series.
+ */
+const FORMAT_ORDER: Record<string, number> = { TV: 0, ONA: 1, TV_SHORT: 2, MOVIE: 3, OVA: 3, SPECIAL: 3, MUSIC: 4, MANGA: 0, NOVEL: 0, ONE_SHOT: 3 };
 
 function isSeries(m: Pick<Media, "format">): boolean {
   return SERIES_FORMATS.has(m.format ?? "");
@@ -1046,11 +1051,24 @@ function pick(query: string, intent: Intent, pool: Scored[]): Picked {
   // Several equally likely seasons of one franchise, none of them in progress on the list:
   // the earliest is the natural reading ("add Frieren" means season 1; after finishing
   // season 1, "watched episode 2 of Frieren" means season 2).
-  if ((intent === "add" || status(top.media) === "NONE") && sameFranchise(tied.map((s) => s.media))) {
+  // Not a manga and its light novel, which share a title but are different works.
+  const oneFormat = new Set(tied.map((s) => s.media.format)).size === 1;
+  if ((intent === "add" || status(top.media) === "NONE") && oneFormat && sameFranchise(tied.map((s) => s.media))) {
     const first = tied[0]!.media;
+    const manga = typeOf(first) === "MANGA";
     // Only an episode update means "the next one to watch"; otherwise it's simply the earliest, season 1.
-    const why = intent === "progress" ? "it's the next season, and not on your list yet" : "it's the first season";
+    const why =
+      intent === "progress"
+        ? manga ? "it's the next part, and not on your list yet" : "it's the next season, and not on your list yet"
+        : manga ? "it's the first part" : "it's the first season";
     return { kind: "match", media: first, why };
+  }
+  if (!oneFormat && tied.every((s) => typeOf(s.media) === "MANGA") && sameFranchise(tied.map((s) => s.media))) {
+    return {
+      kind: "ambiguous",
+      candidates: tied.slice(0, MAX_CANDIDATES).map((s) => s.media),
+      why: `"${query}" is the title of more than one work (a manga and a light novel, say).`,
+    };
   }
 
   return {

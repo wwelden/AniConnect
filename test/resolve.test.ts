@@ -1308,3 +1308,27 @@ describe("manga, with made-up entries (#102, #103)", () => {
     expect(r.kind === "match" && r.media.id).toBe(1);
   });
 });
+
+describe("a manga and its light novel with one title (#103)", () => {
+  const BASE = { type: "MANGA", status: "RELEASING", synonyms: [], isAdult: false, genres: [], seasonYear: null, episodes: null, chapters: null, volumes: null, mediaListEntry: null };
+  const work = (id: number, format: string, month: number, popularity: number): Media =>
+    ({ ...BASE, id, format, title: { romaji: "Mushoku Tensei", english: "Mushoku Tensei", native: null }, startDate: { year: 2014, month, day: 1 }, popularity }) as unknown as Media;
+  const novel = work(1, "NOVEL", 1, 50_000);
+  const manga = work(2, "MANGA", 5, 80_000);
+  const source: AnimeSource = { listMedia: async () => [], search: async () => [novel, manga], getRelated: async () => [] };
+
+  for (const intent of ["progress", "add", "status"] as const) {
+    test(`${intent} asks which one, rather than taking the earlier`, async () => {
+      const r = await resolveAnime("mushoku tensei", intent, source, "ENGLISH");
+      expect(r.kind).toBe("ambiguous");
+      if (r.kind === "ambiguous") expect(r.candidates.map((m) => m.id).sort()).toEqual([1, 2]);
+    });
+  }
+
+  test("two parts of one manga still go to the first, said as a part, not a season", async () => {
+    const part2 = { ...manga, id: 3, startDate: { year: 2020, month: 1, day: 1 } } as Media;
+    const r = await resolveAnime("mushoku tensei", "add", { ...source, search: async () => [manga, part2] }, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(2);
+    expect(r.kind === "match" && r.why).toBe("it's the first part");
+  });
+});
