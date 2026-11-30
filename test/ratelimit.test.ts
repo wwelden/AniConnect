@@ -338,10 +338,15 @@ describe("retrying AniList's own failures", () => {
     expect(sent.length).toBe(2);
   });
 
-  test("a write is never retried: it may have been saved", async () => {
-    for (const failure of [serverError, graphqlError, networkError]) {
+  test("a write is never retried, and its error says it may have been saved (#101)", async () => {
+    const expected = [
+      "AniList returned HTTP 502 with a non-JSON body. The change may or may not have been saved; check the list before trying again.",
+      "AniList error: Internal Server Error. The change may or may not have been saved; check the list before trying again.",
+      "Could not reach AniList: The socket connection was closed unexpectedly. The change may or may not have been saved; check the list before trying again.",
+    ];
+    for (const [i, failure] of [serverError, graphqlError, networkError].entries()) {
       const { clock, sent, client, outcome } = setup(new RateLimiter(), failure);
-      expect(await clock.run(outcome(client("a").request(WRITE)))).toMatch(/AniList|Could not reach/);
+      expect(await clock.run(outcome(client("a").request(WRITE)))).toBe(expected[i]!);
       expect(sent.length).toBe(1);
     }
   });
