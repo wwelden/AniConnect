@@ -126,7 +126,7 @@ export function parseQuery(raw: string): ParsedQuery {
   // "light" is no stopword on its own ("Light Yagami"), only before "novel".
   take(/ light novels? /, () => {});
   // A chapter or volume with its number says where the user is, not which manga: "berserk volume 5".
-  take(/ (?:chapters?|ch|volumes?|vol) \d+ /, () => {});
+  while (/ (?:chapters?|ch|volumes?|vol) \d+ /.test(q)) take(/ (?:chapters?|ch|volumes?|vol) \d+ /, () => {});
   take(/ (?:new|newest|latest|most recent|recent|current) (?:season|cour) /, () => (hint.latest = true));
   take(/ next (?:season|cour) /, () => (hint.next = true));
 

@@ -456,6 +456,12 @@ describe("review follow-ups for #104 and #105", () => {
     expect(fake.entries.has(CSM_ANIME)).toBe(false);
   });
 
+  test("a name that says manga isn't the anime's, even with the manga off the manga list", async () => {
+    fake.entries.delete(FRIEREN_MANGA);
+    const h = await call("watch_history", { anime: "frieren manga" });
+    expect(h.text).toBe('"frieren manga" names a manga, and watch_history covers anime only.');
+  });
+
   test("an anime-only tool says a name that says manga is a manga", async () => {
     for (const tool of ["whats_next", "watch_history"]) {
       const r = await call(tool, { anime: "vagabond manga" });
@@ -468,7 +474,7 @@ describe("review follow-ups for #104 and #105", () => {
 });
 
 test("a chapter or volume with its number names the manga, not a title word (#104 review)", async () => {
-  for (const anime of ["vagabond volume 5", "vagabond vol 5", "chapter 301 of vagabond"]) {
+  for (const anime of ["vagabond volume 5", "vagabond vol 5", "chapter 301 of vagabond", "vagabond vol 5 ch 32"]) {
     const r = await call("rate_anime", { anime, score: 7 });
     expect(r.isError).toBe(false);
     expect(r.text).toContain("Vagabond");

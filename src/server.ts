@@ -432,6 +432,8 @@ async function target(client: AniListClient, input: string | number, intent: Int
     if (options.animeOnly && !type && (r.kind === "none" || typeInName(input))) {
       const manga = await onMangaList(client, input, titleLanguage);
       if (manga.length) animeOnly(manga[0]!, options.animeOnly, titleLanguage);
+      // A name that says manga never means the anime, even with the manga not on the list.
+      if (typeInName(input)) throw new Error(`"${input}" names a manga, and ${options.animeOnly} covers anime only.`);
     }
     // No type named, and the anime matched isn't on the user's list (or none matched): the user may
     // mean a manga they're reading. One request, for the manga list, and only then.
