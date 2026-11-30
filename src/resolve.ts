@@ -309,12 +309,7 @@ export function matchScore(m: Media, q: ParsedQuery, own = false): number {
 }
 
 export const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA"]);
-/**
- * Which format a name means when it fits several equally well. A manga and a light novel rank
- * together: they're different works, so a tie between them asks (see `pick`); a one-shot,
- * like a movie, comes after the series.
- */
-const FORMAT_ORDER: Record<string, number> = { TV: 0, ONA: 1, TV_SHORT: 2, MOVIE: 3, OVA: 3, SPECIAL: 3, MUSIC: 4, MANGA: 0, NOVEL: 0, ONE_SHOT: 3 };
+const FORMAT_ORDER: Record<string, number> = { TV: 0, ONA: 1, TV_SHORT: 2, MOVIE: 3, OVA: 3, SPECIAL: 3, MUSIC: 4 };
 
 function isSeries(m: Pick<Media, "format">): boolean {
   return SERIES_FORMATS.has(m.format ?? "");
