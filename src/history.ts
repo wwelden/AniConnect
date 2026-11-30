@@ -228,8 +228,8 @@ export function parsePeriod(period: string, now: number, timeZone: string): Rang
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^(in|during|from|over|for|on) /, "")
-    // "this month to date", "this year so far": the range already ends today.
-    .replace(/ (?:to date|so far)$/, "");
+    // "March 1 to date", "this year so far": open-ended, to today.
+    .replace(/ (?:to date|so far)$/, " to now");
   const today = dayOf(now, timeZone);
   const end = (d: Day) => startOf(shift(d, { days: 1 }), timeZone);
   const checked = (r: Range): Range => {
