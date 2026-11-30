@@ -950,17 +950,21 @@ function leftToWatch(show: Media[], statusOf: (m: Media) => Status, intent: Inte
 /**
  * Which of `wanted` follow `from` through SEQUEL edges, movies included (season 1, the movie,
  * season 2). Stops once all are found or after 15 anime, fetching only what isn't known yet.
+ * A manga's sequels are the ones of its own format (a manga's next manga, a novel's next novel),
+ * not an adaptation.
  */
 async function sequelsReached(from: Media[], wanted: number[], source: AnimeSource, fetched: Media[]): Promise<Set<number>> {
   const { learn, full } = relationLookup(source, fetched);
   from.forEach(learn);
+  const type = typeOf(from[0] ?? {});
+  const formats = type === "MANGA" ? new Set(from.map((m) => m.format ?? "")) : CHAIN_FORMATS;
   const found = new Set<number>();
   const seen = new Set(from.map((m) => m.id));
   const queue = from.map((m) => m.id);
   while (queue.length && found.size < wanted.length && seen.size < 15) {
     const edges: RelationEdge[] = (await full(queue.shift()!))?.relations?.edges ?? [];
     for (const e of edges) {
-      if (e.relationType !== "SEQUEL" || e.node.type !== "ANIME" || !CHAIN_FORMATS.has(e.node.format ?? "")) continue;
+      if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
       if (seen.has(e.node.id)) continue;
       seen.add(e.node.id);
       queue.push(e.node.id);
@@ -1166,13 +1170,13 @@ function relationLookup(source: AnimeSource, fetched: Media[]) {
     known.set(m.id, { ...keep, mediaListEntry: m.mediaListEntry ?? had?.mediaListEntry ?? null });
   };
   fetched.forEach(learn);
-  /** Fetches anime with their relations, and their related anime in full, in one request. */
+  /** Fetches anime (or manga) with their relations, and their related ones in full, in one request. */
   const load = async (ids: number[]) => {
     for (const m of await source.getRelated(ids)) {
       learn(m);
       for (const edge of m.relations?.edges ?? []) {
         const node = edge.node as RelationEdge["node"] & Partial<Media>;
-        if (node.type === "ANIME" && node.relations) learn(node as Media);
+        if (node.relations) learn(node as Media);
       }
     }
   };
