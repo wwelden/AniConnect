@@ -778,6 +778,11 @@ describe("rotating AUTH_SECRET", () => {
   });
 });
 
+test("the front page names everything AniConnect manages (#109)", async () => {
+  const res = await fetch(`${base}/`);
+  expect(await res.text()).toContain("an MCP server for your AniList anime and manga lists and favorites.");
+});
+
 describe("health", () => {
   test("/health reports the server's state with no user data and no AniList request", async () => {
     const limiter = new RateLimiter(30);

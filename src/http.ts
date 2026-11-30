@@ -301,7 +301,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
           return health();
         case "/":
           return new Response(
-            `AniConnect: an MCP server for your AniList anime and manga lists.\nAdd ${oauth.resource} to your MCP client as a remote (custom) connector, then sign in with AniList.\n`,
+            `AniConnect: an MCP server for your AniList anime and manga lists and favorites.\nAdd ${oauth.resource} to your MCP client as a remote (custom) connector, then sign in with AniList.\n`,
             { headers: { "Content-Type": "text/plain; charset=utf-8" } },
           );
       }
