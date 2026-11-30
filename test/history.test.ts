@@ -145,6 +145,7 @@ describe("more everyday phrases (#108)", () => {
     expect(range("this month to date")).toEqual(range("this month"));
     expect(range("this year so far")).toEqual(range("this year"));
     expect(range("march 1 to date")).toEqual(["2026-03-01T00:00:00.000Z", "2026-11-18T00:00:00.000Z"]);
+    expect(range("since march 1 to date")).toEqual(range("march 1 to date"));
   });
 
   test("a bare day at the end of a range is in the start's month", () => {
