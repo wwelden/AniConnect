@@ -741,6 +741,24 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     return { media: matches[0]!, note: `Matched "${input}" to ${displayTitle(matches[0]!.title, language)}, one of your favorites.\n` };
   };
 
+  /**
+   * `amongFavorites` for the type named, or with none named, among both the anime and the manga
+   * favorites (#107): the one that matches, or when each has one, the user picks (or is asked).
+   */
+  const amongBothFavorites = async (input: string | number, type: MediaType | undefined, language: TitleLanguage): Promise<Found | undefined> => {
+    if (type) return amongFavorites(input, type, language);
+    const [anime, manga] = await Promise.all([amongFavorites(input, "ANIME", language), amongFavorites(input, "MANGA", language)]);
+    if (!anime || !manga) return anime ?? manga;
+    const candidates = [anime.media, manga.media];
+    const why = `"${input}" matches one of your favorite anime and one of your favorite manga.`;
+    const picked = ask && (await pick(ask, why, candidates, language));
+    if (picked && "media" in picked) {
+      return { media: picked.media, note: `The user picked ${displayTitle(picked.media.title, language)} from the matches for "${input}".\n` };
+    }
+    if (picked) throw new Error(`Nothing was changed. ${why} The user was shown the matches and didn't pick one, so don't ask them again unless they bring it up.`);
+    throw new Error(`Nothing was changed. ${why} Ask the user which one they mean, then call again with its ID as a number:\n${describeCandidates(candidates, language)}`);
+  };
+
   /** search_anime's `airing`: AniList's schedule for whole days in the user's zone (R4.6). */
   const airingCalendar = async (args: { airing: AiringWhen; timeZone?: string; genres?: string[]; formats?: string[]; limit?: number }) => {
     onlyWith(args, ["airing", "genres", "formats", "limit", "timeZone"], "`airing`");
@@ -1417,9 +1435,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       const viewer = await client.getViewer();
       // Named like a rating (the season the user watched, else AniList's best match); taken out,
       // first as the one favorite the name matches, since only a favorite can be taken out.
-      const resolved =
-        (!favorite && (await amongFavorites(anime, named ?? "ANIME", viewer.titleLanguage))) ||
-        (await find(anime, "rate", { type: named }));
+      const resolved = (!favorite && (await amongBothFavorites(anime, named, viewer.titleLanguage))) || (await find(anime, "rate", { type: named }));
       const { media, note } = resolved;
       const kind = typeOf(media);
       const title = displayTitle(media.title, viewer.titleLanguage);
