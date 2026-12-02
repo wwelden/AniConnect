@@ -159,15 +159,24 @@ function answer(pending: string, action: string, cookie?: string) {
  */
 async function handedOffTo(res: Response): Promise<URL> {
   expect(res.status).toBe(303);
-  const location = res.headers.get("Location")!;
-  expect(location).toStartWith("/oauth/continue?");
-  const page = await fetch(new URL(location, base), { redirect: "manual" });
+  expect(res.headers.get("Location")!).toStartWith("/oauth/continue?");
+  const page = await openHandOff(res);
   expect(page.status).toBe(200);
   const html = await page.text();
   const to = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(html)![1]!.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
   // The link for a browser that doesn't follow the refresh goes to the same place.
   expect(html).toContain(`<a href="${/content="0;url=([^"]+)"/.exec(html)![1]!}">Continue</a>`);
   return new URL(to);
+}
+
+/** Opens the hand-off page the consent form's answer points at, with the cookies that answer set for it. */
+function openHandOff(res: Response): Promise<Response> {
+  const cookie = res.headers
+    .getSetCookie()
+    .filter((c) => /;\s*Path=\/oauth\/continue(;|$)/i.test(c))
+    .map((c) => c.split(";")[0]!)
+    .join("; ");
+  return fetch(new URL(res.headers.get("Location")!, base), { redirect: "manual", headers: cookie ? { Cookie: cookie } : {} });
 }
 
 /** The browser approves AniConnect and is sent on to AniList: the state AniList carries, and the browser's cookie. */
@@ -599,11 +608,42 @@ describe("authorization checks", () => {
     expect(`${back.origin}${back.pathname}`).toBe("https://grok.com/oauth/callback");
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("state")).toBe(state);
-    const html = await (await fetch(new URL(denied.headers.get("Location")!, base))).text();
+    const html = await (await openHandOff(denied)).text();
     expect(html).not.toContain("<script>");
     // The URL is HTML-escaped in the page (its & as &#38;), and the state percent-encoded inside it.
     expect(html).toContain(`content="0;url=https://grok.com/oauth/callback?error=access_denied&#38;`);
     expect(html).toContain("&#38;state=%22%3E%3Cscript%3Ealert%281%29%3C%2Fscript%3E");
+  });
+
+  test("a cancel link works only in the browser that cancelled, so it can't be passed on as a redirect", async () => {
+    // Anyone can register a client with their own callback and cancel in their own browser; the
+    // link that gives them mustn't send someone else there through AniConnect.
+    const { pending, cookie } = await consentFor("https://evil.example/landing", "s");
+    const denied = await answer(pending, "deny", cookie);
+    const set = denied.headers.getSetCookie().find((c) => c.startsWith("aniconnect_cancel_"))!;
+    expect(set).toMatch(/^aniconnect_cancel_[0-9a-f-]{36}=1; Path=\/oauth\/continue; Max-Age=600; HttpOnly; SameSite=Lax$/);
+    // Cancelling late, the cookie lasts only as long as the link does.
+    const late = await consentFor(REDIRECT);
+    clock += 9 * 60_000;
+    const lateSet = (await answer(late.pending, "deny", late.cookie)).headers.getSetCookie().find((c) => c.startsWith("aniconnect_cancel_"))!;
+    expect(lateSet).toContain("; Max-Age=60;");
+    clock -= 9 * 60_000;
+    const link = new URL(denied.headers.get("Location")!, base);
+    // The attacker's other cancel, in their browser: its cookie isn't this link's.
+    const other = await consentFor(REDIRECT);
+    const otherSet = (await answer(other.pending, "deny", other.cookie)).headers.getSetCookie();
+    const otherCookie = otherSet.find((c) => c.startsWith("aniconnect_cancel_"))!.split(";")[0]!;
+    for (const headers of <Record<string, string>[]>[{}, { Cookie: otherCookie }, { Cookie: "aniconnect_cancel_=1" }]) {
+      const res = await fetch(link, { redirect: "manual", headers });
+      expect(res.status).toBe(403);
+      expect(res.headers.get("Location")).toBeNull();
+      const text = await res.text();
+      expect(text).not.toContain("http-equiv");
+      expect(text).not.toContain("evil.example");
+    }
+    // The browser that cancelled is sent back, and again if it reloads.
+    expect((await handedOffTo(denied)).origin).toBe("https://evil.example");
+    expect((await openHandOff(denied)).status).toBe(200);
   });
 
   test("a long client state still gets through the hand-off page, approving or cancelling", async () => {
@@ -621,10 +661,11 @@ describe("authorization checks", () => {
     const { pending, cookie } = await consentFor(REDIRECT);
     const approved = (await answer(pending, "approve", cookie)).headers.get("Location")!;
     const second = await consentFor(REDIRECT);
-    const cancelled = (await answer(second.pending, "deny", second.cookie)).headers.get("Location")!;
+    const cancelled = await answer(second.pending, "deny", second.cookie);
     clock += 10 * 60_000;
     expect((await fetch(new URL(approved, base))).status).toBe(400);
-    expect((await fetch(new URL(cancelled, base))).status).toBe(400);
+    // Even in the browser that cancelled, with its cookie.
+    expect((await openHandOff(cancelled)).status).toBe(400);
   });
 
   test("an app with its own scheme is sent straight on, to AniList or back to the app", async () => {
