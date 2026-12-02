@@ -484,6 +484,8 @@ describe("authorization checks", () => {
     // The page's look loads nothing from another site, which its CSP would block: no web fonts, images or scripts.
     expect(html).toContain('<img src="/favicon.svg"');
     expect(html).not.toMatch(/url\(|@import|<script|https?:\/\/(?!evil\.example)/);
+    // A long app name with no spaces wraps inside the card instead of being clipped on a phone.
+    expect(html).toMatch(/main\{[^}]*overflow-wrap:anywhere/);
     // What a sign-in can change, all of it: the manga list and favorites too (#109).
     expect(html).toContain("wants to manage your AniList anime and manga lists and your favorites through AniConnect");
     const favicon = await fetch(`${base}/favicon.svg`);
