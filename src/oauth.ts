@@ -176,6 +176,8 @@ interface Cancel {
   r: string;
   /** The client's own state, if it sent one. */
   s?: string;
+  /** Names the cookie the cancelling browser got, so the link works only there. */
+  x: string;
   exp: number;
 }
 
@@ -262,6 +264,11 @@ function isAppScheme(uri: string): boolean {
  */
 function formAction(redirectUri: string): string {
   return isAppScheme(redirectUri) ? `'self' ${ANILIST_ORIGIN} ${new URL(redirectUri).protocol}` : "'self'";
+}
+
+/** Whether the request carries the cookie `name`. */
+function hasCookie(req: Request, name: string): boolean {
+  return (req.headers.get("Cookie") ?? "").split(/;\s*/).some((c) => c.startsWith(`${name}=`));
 }
 
 function expired(): Response {
@@ -573,7 +580,7 @@ export class OAuthServer {
     const pending = await this.sealer.open<Pending>("pending", sealed, this.now());
     if (!pending || !sealed) return page("this sign-in has expired or isn't valid. Start again from your MCP client.");
     const consent = `aniconnect_consent_${pending.x}`;
-    if (!pending.x || !(req.headers.get("Cookie") ?? "").split(/;\s*/).some((c) => c.startsWith(`${consent}=`))) {
+    if (!pending.x || !hasCookie(req, consent)) {
       return page("couldn't confirm this approval came from this page. Start again from your MCP client.", 403);
     }
     const forget = (res: Response) => {
@@ -583,9 +590,16 @@ export class OAuthServer {
     const app = isAppScheme(pending.r);
     if (form.get("action") !== "approve") {
       if (app) return forget(redirect(cancelUrl(pending)));
-      // Only what the consent page sealed already, so it fits wherever that did.
-      const cancel: Cancel = { r: pending.r, ...(pending.s !== undefined ? { s: pending.s } : {}), exp: pending.exp };
-      return forget(handOff({ cancel: await this.sealer.seal("cancel", cancel) }));
+      // Only what the consent page sealed already, so it fits wherever that did. The link works
+      // only in this browser, so it can't be passed on as a redirect to wherever someone registered.
+      const x = crypto.randomUUID();
+      const cancel: Cancel = { r: pending.r, ...(pending.s !== undefined ? { s: pending.s } : {}), x, exp: pending.exp };
+      const res = handOff({ cancel: await this.sealer.seal("cancel", cancel) });
+      res.headers.append(
+        "Set-Cookie",
+        `aniconnect_cancel_${x}=1; Path=/oauth/continue; Max-Age=${PENDING_MS / 1000}; HttpOnly; SameSite=Lax${this.secure}`,
+      );
+      return forget(res);
     }
     // The state AniList carries is a new kind, made only here, and it works only in the browser
     // that approved: a consent-page state sent to someone else, or an approved one copied from
@@ -613,7 +627,8 @@ export class OAuthServer {
   /**
    * The hand-off page (see `handOff`): on to AniList with an approved sign-in's state, or back to
    * the app with a cancelled one. Both are sealed, so the page goes nowhere else, and expire with
-   * the consent page; reloading it goes to the same place.
+   * the consent page; reloading it goes to the same place. A cancel goes to the client's own
+   * redirect URI, which anyone can register, so it also needs the cookie the cancel set.
    */
   async continuePage(req: Request): Promise<Response> {
     const q = new URL(req.url).searchParams;
@@ -624,7 +639,10 @@ export class OAuthServer {
       return handOffPage(this.aniListUrl(signin));
     }
     const cancel = await this.sealer.open<Cancel>("cancel", q.get("cancel"), this.now());
-    if (!cancel) return expired();
+    if (!cancel?.x) return expired();
+    if (!hasCookie(req, `aniconnect_cancel_${cancel.x}`)) {
+      return page("this link only works in the browser that cancelled the sign-in. Start again from your MCP client.", 403);
+    }
     return handOffPage(cancelUrl(cancel));
   }
 
@@ -637,7 +655,7 @@ export class OAuthServer {
     const pending = await this.sealer.open<Pending>("signin", q.get("state"), this.now());
     if (!pending?.x) return page("this sign-in has expired or isn't valid. Start again from your MCP client.");
     const cookie = `aniconnect_signin_${pending.x}`;
-    if (!(req.headers.get("Cookie") ?? "").split(/;\s*/).some((c) => c.startsWith(`${cookie}=`))) {
+    if (!hasCookie(req, cookie)) {
       return page("this sign-in was started in another browser. Start again from your MCP client.", 403);
     }
     this.forgetExpired();
