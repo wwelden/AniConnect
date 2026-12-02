@@ -295,6 +295,8 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
           return oauth.serverMetadata();
         case "/authorize":
           return oauth.authorize(req);
+        case "/oauth/continue":
+          return oauth.continuePage(req);
         case "/oauth/callback":
           return oauth.callback(req, peer);
         case "/health":

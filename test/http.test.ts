@@ -153,12 +153,28 @@ function answer(pending: string, action: string, cookie?: string) {
   });
 }
 
+/**
+ * The consent form's answer, followed as a browser does: a 303 to AniConnect's hand-off page,
+ * which sends the browser on with a refresh. Returns where the page sends it.
+ */
+async function handedOffTo(res: Response): Promise<URL> {
+  expect(res.status).toBe(303);
+  const location = res.headers.get("Location")!;
+  expect(location).toStartWith("/oauth/continue?");
+  const page = await fetch(new URL(location, base), { redirect: "manual" });
+  expect(page.status).toBe(200);
+  const html = await page.text();
+  const to = /<meta http-equiv="refresh" content="0;url=([^"]+)">/.exec(html)![1]!.replace(/&#(\d+);/g, (_, c) => String.fromCharCode(Number(c)));
+  // The link for a browser that doesn't follow the refresh goes to the same place.
+  expect(html).toContain(`<a href="${/content="0;url=([^"]+)"/.exec(html)![1]!}">Continue</a>`);
+  return new URL(to);
+}
+
 /** The browser approves AniConnect and is sent on to AniList: the state AniList carries, and the browser's cookie. */
 async function toAniList(authorizationUrl: URL | string) {
   const { pending, cookie } = await consent(authorizationUrl);
   const res = await answer(pending, "approve", cookie);
-  expect(res.status).toBe(302);
-  const at = new URL(res.headers.get("Location")!);
+  const at = await handedOffTo(res);
   return { state: at.searchParams.get("state")!, cookie: res.headers.get("Set-Cookie")!.split(";")[0]!, pending };
 }
 
@@ -175,8 +191,7 @@ async function approve(authorizationUrl: URL | string, anilistCode: string | nul
   const { pending, cookie } = await consent(authorizationUrl);
   const toAniList = await answer(pending, "approve", cookie);
   const signInCookie = toAniList.headers.get("Set-Cookie")!.split(";")[0]!;
-  expect(toAniList.status).toBe(302);
-  const atAniList = new URL(toAniList.headers.get("Location")!);
+  const atAniList = await handedOffTo(toAniList);
   expect(`${atAniList.origin}${atAniList.pathname}`).toBe(ANILIST_AUTHORIZE);
   expect(atAniList.searchParams.get("client_id")).toBe("4242");
   expect(atAniList.searchParams.get("redirect_uri")).toBe(`${base}/oauth/callback`);
@@ -485,23 +500,27 @@ describe("authorization checks", () => {
     // Cancel goes back to the app with access_denied, and forgets this page's cookie.
     const denied = await answer(pending, "deny", cookie);
     expect(denied.headers.getSetCookie()).toContain(`${cookie.split("=")[0]}=; Path=/authorize; Max-Age=0; HttpOnly; SameSite=Strict`);
-    const back = new URL(denied.headers.get("Location")!);
+    const back = await handedOffTo(denied);
     expect(back.origin).toBe("https://evil.example");
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("state")).toBe("s");
     expect(back.searchParams.get("code")).toBeNull();
   });
 
-  test("the consent page's CSP lets its form go on to AniList or back to the app", async () => {
-    // Chrome checks form-action against the redirect that answers the form, not only the form's own target.
+  test("the consent form only answers with AniConnect's hand-off page, or an app's own scheme", async () => {
+    // Chrome checks form-action against every redirect that answers the form. Once AniList has
+    // approved AniConnect, it answers at once, so a direct redirect chain ran AniList, the callback,
+    // the app's redirect URI and wherever the app forwards next (Grok's goes to another site), and
+    // was blocked there: the user was left on the consent page. The hand-off page's own navigation
+    // isn't bound by form-action, so the policy names no other site.
     const cases: [string, string][] = [
-      ["https://claude.ai/api/mcp/auth_callback", "https://claude.ai"],
-      [REDIRECT, "http://localhost:9999"],
-      ["http://[::1]:9999/callback", "http:"],
-      ["cursor://anysphere.cursor-mcp/oauth/callback", "cursor:"],
-      // A host the URL parser allows but CSP can't spell doesn't get to add directives.
-      ["https://a;sandbox,x.example/cb", "https:"],
-      ["https://a..b/cb", "https:"],
+      ["https://claude.ai/api/mcp/auth_callback", "'self'"],
+      ["https://grok.com/oauth/callback", "'self'"],
+      [REDIRECT, "'self'"],
+      ["http://[::1]:9999/callback", "'self'"],
+      // Cancel goes straight to an app's own scheme, which browsers may not open from a page without a click.
+      ["cursor://anysphere.cursor-mcp/oauth/callback", "'self' cursor:"],
+      ["https://a;sandbox,x.example/cb", "'self'"],
     ];
     for (const [redirectUri, app] of cases) {
       const { body } = await register({ redirect_uris: [redirectUri] });
@@ -513,9 +532,79 @@ describe("authorization checks", () => {
       })}`;
       const { res } = await consent(url);
       expect(res.headers.get("Content-Security-Policy")).toBe(
-        `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self' https://anilist.co ${app}; frame-ancestors 'none'`,
+        `default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action ${app}; frame-ancestors 'none'`,
       );
     }
+  });
+
+  test("the hand-off page sends the browser on, only where AniConnect sealed, and keeps the URL to itself", async () => {
+    const { body } = await register({ redirect_uris: ["https://grok.com/oauth/callback"] });
+    const url = `${base}/authorize?${new URLSearchParams({
+      client_id: body.client_id!,
+      response_type: "code",
+      code_challenge: "x",
+      code_challenge_method: "S256",
+      state: `"><script>alert(1)</script>`,
+    })}`;
+    const { pending, cookie } = await consent(url);
+    const approved = await answer(pending, "approve", cookie);
+    const location = approved.headers.get("Location")!;
+    const page = await fetch(new URL(location, base), { redirect: "manual" });
+    expect(page.headers.get("Content-Security-Policy")).toBe(
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'",
+    );
+    expect(page.headers.get("Referrer-Policy")).toBe("no-referrer");
+    expect(page.headers.get("Cache-Control")).toBe("no-store");
+    const html = await page.text();
+    expect(html).toContain("<code>https://anilist.co</code>");
+    expect(html).not.toContain("<script>");
+    // Reloading it is harmless: it goes to the same place.
+    expect(await (await fetch(new URL(location, base))).text()).toBe(html);
+    // Its target is sealed: a made-up or altered one goes nowhere.
+    for (const to of ["https://evil.example", location.split("to=")[1]!.slice(0, -4) + "AAAA"]) {
+      const res = await fetch(`${base}/oauth/continue?${new URLSearchParams({ to })}`, { redirect: "manual" });
+      expect(res.status).toBe(400);
+      expect(res.headers.get("Location")).toBeNull();
+      expect(await res.text()).not.toContain("http-equiv");
+    }
+    // A sealed value of another kind (the consent page's) isn't a hand-off.
+    const other = await fetch(`${base}/oauth/continue?${new URLSearchParams({ to: pending })}`);
+    expect(other.status).toBe(400);
+  });
+
+  test("a hand-off expires with the sign-in", async () => {
+    const { body } = await register();
+    const url = `${base}/authorize?${new URLSearchParams({
+      client_id: body.client_id!,
+      response_type: "code",
+      code_challenge: "x",
+      code_challenge_method: "S256",
+    })}`;
+    const { pending, cookie } = await consent(url);
+    const location = (await answer(pending, "approve", cookie)).headers.get("Location")!;
+    clock += 10 * 60_000;
+    expect((await fetch(new URL(location, base))).status).toBe(400);
+  });
+
+  test("cancelling goes straight back to an app's own scheme", async () => {
+    const { body } = await register({ redirect_uris: ["cursor://anysphere.cursor-mcp/oauth/callback"] });
+    const url = `${base}/authorize?${new URLSearchParams({
+      client_id: body.client_id!,
+      response_type: "code",
+      code_challenge: "x",
+      code_challenge_method: "S256",
+      state: "s",
+    })}`;
+    const { pending, cookie } = await consent(url);
+    const denied = await answer(pending, "deny", cookie);
+    expect(denied.status).toBe(302);
+    const back = new URL(denied.headers.get("Location")!);
+    expect(back.protocol).toBe("cursor:");
+    expect(back.searchParams.get("error")).toBe("access_denied");
+    expect(back.searchParams.get("state")).toBe("s");
+    // Approving still goes through the hand-off page to AniList.
+    const again = await consent(url);
+    expect((await handedOffTo(await answer(again.pending, "approve", again.cookie))).origin).toBe("https://anilist.co");
   });
 
   test("opening the consent page twice leaves both pages able to approve", async () => {
@@ -532,9 +621,8 @@ describe("authorization checks", () => {
     // The browser holds both pages' cookies, and each page is checked against its own.
     const jar = `${first.cookie}; ${second.cookie}`;
     const one = await answer(first.pending, "approve", jar);
-    expect(one.status).toBe(302);
-    expect(new URL(one.headers.get("Location")!).origin).toBe("https://anilist.co");
-    expect((await answer(second.pending, "approve", jar)).status).toBe(302);
+    expect((await handedOffTo(one)).origin).toBe("https://anilist.co");
+    expect((await answer(second.pending, "approve", jar)).status).toBe(303);
     // One page's cookie doesn't approve the other page.
     expect((await answer(first.pending, "approve", second.cookie)).status).toBe(403);
   });
@@ -741,7 +829,7 @@ describe("rotating AUTH_SECRET", () => {
     return {
       accessToken: mcp.status === 200,
       clientId: authorize.status === 200,
-      pending: consentForm.status === 302 && consentForm.headers.get("Location")!.startsWith(ANILIST_AUTHORIZE),
+      pending: consentForm.status === 303 && (await handedOffTo(consentForm)).href.startsWith(ANILIST_AUTHORIZE),
       signin: callback.status === 302 && new URL(callback.headers.get("Location")!).searchParams.has("code"),
       code: publicSwap.status === 200,
       confidentialCode: confidentialSwap.status === 200,
