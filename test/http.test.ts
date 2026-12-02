@@ -622,6 +622,12 @@ describe("authorization checks", () => {
     const denied = await answer(pending, "deny", cookie);
     const set = denied.headers.getSetCookie().find((c) => c.startsWith("aniconnect_cancel_"))!;
     expect(set).toMatch(/^aniconnect_cancel_[0-9a-f-]{36}=1; Path=\/oauth\/continue; Max-Age=600; HttpOnly; SameSite=Lax$/);
+    // Cancelling late, the cookie lasts only as long as the link does.
+    const late = await consentFor(REDIRECT);
+    clock += 9 * 60_000;
+    const lateSet = (await answer(late.pending, "deny", late.cookie)).headers.getSetCookie().find((c) => c.startsWith("aniconnect_cancel_"))!;
+    expect(lateSet).toContain("; Max-Age=60;");
+    clock -= 9 * 60_000;
     const link = new URL(denied.headers.get("Location")!, base);
     // The attacker's other cancel, in their browser: its cookie isn't this link's.
     const other = await consentFor(REDIRECT);
@@ -655,10 +661,11 @@ describe("authorization checks", () => {
     const { pending, cookie } = await consentFor(REDIRECT);
     const approved = (await answer(pending, "approve", cookie)).headers.get("Location")!;
     const second = await consentFor(REDIRECT);
-    const cancelled = (await answer(second.pending, "deny", second.cookie)).headers.get("Location")!;
+    const cancelled = await answer(second.pending, "deny", second.cookie);
     clock += 10 * 60_000;
     expect((await fetch(new URL(approved, base))).status).toBe(400);
-    expect((await fetch(new URL(cancelled, base))).status).toBe(400);
+    // Even in the browser that cancelled, with its cookie.
+    expect((await openHandOff(cancelled)).status).toBe(400);
   });
 
   test("an app with its own scheme is sent straight on, to AniList or back to the app", async () => {

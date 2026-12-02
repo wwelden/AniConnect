@@ -597,7 +597,7 @@ export class OAuthServer {
       const res = handOff({ cancel: await this.sealer.seal("cancel", cancel) });
       res.headers.append(
         "Set-Cookie",
-        `aniconnect_cancel_${x}=1; Path=/oauth/continue; Max-Age=${PENDING_MS / 1000}; HttpOnly; SameSite=Lax${this.secure}`,
+        `aniconnect_cancel_${x}=1; Path=/oauth/continue; Max-Age=${Math.max(1, Math.ceil((pending.exp - this.now()) / 1000))}; HttpOnly; SameSite=Lax${this.secure}`,
       );
       return forget(res);
     }
@@ -639,6 +639,7 @@ export class OAuthServer {
       return handOffPage(this.aniListUrl(signin));
     }
     const cancel = await this.sealer.open<Cancel>("cancel", q.get("cancel"), this.now());
+    // A cancel sealed before cancels named a cookie has no x; it could be anyone's, so it's refused.
     if (!cancel?.x) return expired();
     if (!hasCookie(req, `aniconnect_cancel_${cancel.x}`)) {
       return page("this link only works in the browser that cancelled the sign-in. Start again from your MCP client.", 403);
