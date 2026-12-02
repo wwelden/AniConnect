@@ -309,7 +309,7 @@ code{font:500 .9em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;colo
 a{color:var(--cyan);text-underline-offset:3px}
 a:hover{color:#8cefff}
 .dest{margin:0 0 1rem;padding:.8rem 1rem;border:1px solid var(--line);border-radius:14px;background:#080d1c99}
-.dest small{display:block;margin-bottom:.2rem;font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.dest small{display:block;margin-bottom:.3rem;font-size:.88rem;color:var(--muted)}
 .note{padding-left:.8rem;border-left:2px solid var(--violet);font-size:.92rem}
 .actions{display:grid;gap:.6rem;margin-top:1.6rem}
 button{font:inherit;font-weight:650;padding:.85rem 1rem;border-radius:14px;border:1px solid transparent;cursor:pointer;transition:transform .15s ease,filter .15s ease,background-color .15s ease,color .15s ease}
