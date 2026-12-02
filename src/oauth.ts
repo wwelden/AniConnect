@@ -21,6 +21,7 @@ import type { FetchFn } from "./anilist";
 import { tokenExpiry, tokenUser } from "./token";
 
 export const ANILIST_AUTHORIZE = "https://anilist.co/api/v2/oauth/authorize";
+const ANILIST_ORIGIN = new URL(ANILIST_AUTHORIZE).origin;
 export const ANILIST_TOKEN = "https://anilist.co/api/v2/oauth/token";
 
 /**
@@ -169,9 +170,12 @@ interface Access {
   exp: number;
 }
 
-/** Where the hand-off page sends the browser next (see `OAuthServer.handOff`). */
-interface HandOff {
-  u: string;
+/** A cancelled sign-in, for the hand-off page to send back to the app (see `OAuthServer.handOff`). */
+interface Cancel {
+  /** The client's redirect URI. */
+  r: string;
+  /** The client's own state, if it sent one. */
+  s?: string;
   exp: number;
 }
 
@@ -252,11 +256,37 @@ function isAppScheme(uri: string): boolean {
 
 /**
  * Where the consent form may send the browser. Chrome checks form-action against every redirect
- * that answers the form, so the form's answer only ever goes to AniConnect's own hand-off page
- * (see `handOff`), or straight to an app's own scheme when the user cancels.
+ * that answers the form. For a web app the form's answer only goes to AniConnect's own hand-off
+ * page (see `handOff`). An app with its own scheme is sent straight on, to AniList or back to the
+ * app, as browsers may not open its scheme at the end of a chain that started without a click.
  */
 function formAction(redirectUri: string): string {
-  return isAppScheme(redirectUri) ? `'self' ${new URL(redirectUri).protocol}` : "'self'";
+  return isAppScheme(redirectUri) ? `'self' ${ANILIST_ORIGIN} ${new URL(redirectUri).protocol}` : "'self'";
+}
+
+function expired(): Response {
+  return page("this sign-in has expired or isn't valid. Start again from your MCP client.");
+}
+
+/** Back to the app: the user didn't approve it. */
+function cancelUrl(pending: { r: string; s?: string }): string {
+  return withParams(pending.r, { error: "access_denied", error_description: "The user didn't approve the app.", state: pending.s });
+}
+
+/**
+ * Answers the consent form with a 303 to AniConnect's hand-off page, which then sends the browser
+ * on. Chrome checks the consent page's form-action against every redirect that answers its form,
+ * and after AniList (which answers at once when the user approved AniConnect there before) that
+ * chain reaches the app's redirect URI and wherever the app's callback forwards next. Grok's
+ * forwards to another site, so a direct redirect was blocked silently and the user was left on
+ * the consent page. A navigation from a page of our own isn't bound by form-action. The 303 means
+ * a reload asks again for the hand-off page, not to send the form twice.
+ */
+function handOff(params: { signin: string } | { cancel: string }): Response {
+  return new Response(null, {
+    status: 303,
+    headers: { Location: `/oauth/continue?${new URLSearchParams(params)}`, "Cache-Control": "no-store" },
+  });
 }
 
 /** The page that sends the browser on to `to`, a navigation that the consent form's form-action doesn't cover. */
@@ -505,22 +535,19 @@ export class OAuthServer {
       res.headers.append("Set-Cookie", `${consent}=; Path=/authorize; Max-Age=0; HttpOnly; SameSite=Strict${this.secure}`);
       return res;
     };
+    const app = isAppScheme(pending.r);
     if (form.get("action") !== "approve") {
-      const back = withParams(pending.r, { error: "access_denied", error_description: "The user didn't approve the app.", state: pending.s });
-      return forget(isAppScheme(pending.r) ? redirect(back) : await this.handOff(back));
+      if (app) return forget(redirect(cancelUrl(pending)));
+      // Only what the consent page sealed already, so it fits wherever that did.
+      const cancel: Cancel = { r: pending.r, ...(pending.s !== undefined ? { s: pending.s } : {}), exp: pending.exp };
+      return forget(handOff({ cancel: await this.sealer.seal("cancel", cancel) }));
     }
     // The state AniList carries is a new kind, made only here, and it works only in the browser
     // that approved: a consent-page state sent to someone else, or an approved one copied from
     // another browser, gets nowhere. The cookie is Lax so it comes back on AniList's redirect.
     const signIn = crypto.randomUUID();
-    const res = await this.handOff(
-      withParams(ANILIST_AUTHORIZE, {
-        client_id: this.config.anilistClientId,
-        redirect_uri: this.callbackUrl,
-        response_type: "code",
-        state: await this.sealer.seal("signin", { ...pending, x: signIn } satisfies Pending),
-      }),
-    );
+    const state = await this.sealer.seal("signin", { ...pending, x: signIn } satisfies Pending);
+    const res = app ? redirect(this.aniListUrl(state)) : handOff({ signin: state });
     res.headers.append(
       "Set-Cookie",
       `aniconnect_signin_${signIn}=1; Path=/oauth/callback; Max-Age=${PENDING_MS / 1000}; HttpOnly; SameSite=Lax${this.secure}`,
@@ -528,29 +555,32 @@ export class OAuthServer {
     return forget(res);
   }
 
-  /**
-   * Answers the consent form with a 303 to AniConnect's hand-off page, which then sends the browser
-   * to `to`. Chrome checks the consent page's form-action against every redirect that answers its
-   * form, and after AniList (when the user approved AniConnect there before, it answers at once)
-   * that chain reaches the app's redirect URI and wherever the app's callback forwards next. Grok's
-   * forwards to another site, so a direct redirect was blocked silently and the user was left on
-   * the consent page. A navigation from a page of our own isn't bound by form-action. The 303 means
-   * a reload asks again for the hand-off page, not to send the form twice. `to` is sealed, so the
-   * page can't be pointed anywhere else.
-   */
-  private async handOff(to: string): Promise<Response> {
-    const sealed = await this.sealer.seal("handoff", { u: to, exp: this.now() + PENDING_MS } satisfies HandOff);
-    return new Response(null, {
-      status: 303,
-      headers: { Location: `/oauth/continue?${new URLSearchParams({ to: sealed })}`, "Cache-Control": "no-store" },
+  /** AniList's sign-in page, for the state AniList carries back to the callback. */
+  private aniListUrl(state: string): string {
+    return withParams(ANILIST_AUTHORIZE, {
+      client_id: this.config.anilistClientId,
+      redirect_uri: this.callbackUrl,
+      response_type: "code",
+      state,
     });
   }
 
-  /** The hand-off page (see `handOff`). */
+  /**
+   * The hand-off page (see `handOff`): on to AniList with an approved sign-in's state, or back to
+   * the app with a cancelled one. Both are sealed, so the page goes nowhere else, and expire with
+   * the consent page; reloading it goes to the same place.
+   */
   async continuePage(req: Request): Promise<Response> {
-    const handOff = await this.sealer.open<HandOff>("handoff", new URL(req.url).searchParams.get("to"), this.now());
-    if (!handOff) return page("this sign-in has expired or isn't valid. Start again from your MCP client.");
-    return handOffPage(handOff.u);
+    const q = new URL(req.url).searchParams;
+    const signin = q.get("signin");
+    if (signin) {
+      // Only checked here; the browser's cookie is checked when AniList sends it back.
+      if (!(await this.sealer.open<Pending>("signin", signin, this.now()))) return expired();
+      return handOffPage(this.aniListUrl(signin));
+    }
+    const cancel = await this.sealer.open<Cancel>("cancel", q.get("cancel"), this.now());
+    if (!cancel) return expired();
+    return handOffPage(cancelUrl(cancel));
   }
 
   /**

@@ -512,15 +512,15 @@ describe("authorization checks", () => {
     // approved AniConnect, it answers at once, so a direct redirect chain ran AniList, the callback,
     // the app's redirect URI and wherever the app forwards next (Grok's goes to another site), and
     // was blocked there: the user was left on the consent page. The hand-off page's own navigation
-    // isn't bound by form-action, so the policy names no other site.
+    // isn't bound by form-action, so for a web app the policy names no other site.
     const cases: [string, string][] = [
       ["https://claude.ai/api/mcp/auth_callback", "'self'"],
       ["https://grok.com/oauth/callback", "'self'"],
       [REDIRECT, "'self'"],
       ["http://[::1]:9999/callback", "'self'"],
-      // Cancel goes straight to an app's own scheme, which browsers may not open from a page without a click.
-      ["cursor://anysphere.cursor-mcp/oauth/callback", "'self' cursor:"],
       ["https://a;sandbox,x.example/cb", "'self'"],
+      // An app's own scheme is sent straight on, as browsers may not open it after a chain with no click.
+      ["cursor://anysphere.cursor-mcp/oauth/callback", "'self' https://anilist.co cursor:"],
     ];
     for (const [redirectUri, app] of cases) {
       const { body } = await register({ redirect_uris: [redirectUri] });
@@ -537,18 +537,22 @@ describe("authorization checks", () => {
     }
   });
 
-  test("the hand-off page sends the browser on, only where AniConnect sealed, and keeps the URL to itself", async () => {
-    const { body } = await register({ redirect_uris: ["https://grok.com/oauth/callback"] });
+  /** A consent page for a client with `redirectUri`, and the client's `state`. */
+  async function consentFor(redirectUri: string, state?: string) {
+    const { body } = await register({ redirect_uris: [redirectUri] });
     const url = `${base}/authorize?${new URLSearchParams({
       client_id: body.client_id!,
       response_type: "code",
       code_challenge: "x",
       code_challenge_method: "S256",
-      state: `"><script>alert(1)</script>`,
+      ...(state !== undefined ? { state } : {}),
     })}`;
-    const { pending, cookie } = await consent(url);
-    const approved = await answer(pending, "approve", cookie);
-    const location = approved.headers.get("Location")!;
+    return { url, ...(await consent(url)) };
+  }
+
+  test("the hand-off page sends the browser on, only where AniConnect sealed, and keeps the URL to itself", async () => {
+    const { pending, cookie } = await consentFor("https://grok.com/oauth/callback");
+    const location = (await answer(pending, "approve", cookie)).headers.get("Location")!;
     const page = await fetch(new URL(location, base), { redirect: "manual" });
     expect(page.headers.get("Content-Security-Policy")).toBe(
       "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'none'; frame-ancestors 'none'",
@@ -557,54 +561,79 @@ describe("authorization checks", () => {
     expect(page.headers.get("Cache-Control")).toBe("no-store");
     const html = await page.text();
     expect(html).toContain("<code>https://anilist.co</code>");
-    expect(html).not.toContain("<script>");
     // Reloading it is harmless: it goes to the same place.
     expect(await (await fetch(new URL(location, base))).text()).toBe(html);
-    // Its target is sealed: a made-up or altered one goes nowhere.
-    for (const to of ["https://evil.example", location.split("to=")[1]!.slice(0, -4) + "AAAA"]) {
-      const res = await fetch(`${base}/oauth/continue?${new URLSearchParams({ to })}`, { redirect: "manual" });
+
+    // Only sealed values of the right kind go anywhere: not made up, altered, or another kind.
+    const signin = new URL(location, base).searchParams.get("signin")!;
+    for (const params of <Record<string, string>[]>[
+      { signin: "https://evil.example" },
+      { cancel: "https://evil.example" },
+      { to: "https://evil.example" },
+      { signin: `${signin.slice(0, -4)}AAAA` },
+      // The consent page's own sealed value isn't a sign-in, and a sign-in isn't a cancel.
+      { signin: pending },
+      { cancel: signin },
+      {},
+    ]) {
+      const res = await fetch(`${base}/oauth/continue?${new URLSearchParams(params)}`, { redirect: "manual" });
       expect(res.status).toBe(400);
       expect(res.headers.get("Location")).toBeNull();
       expect(await res.text()).not.toContain("http-equiv");
     }
-    // A sealed value of another kind (the consent page's) isn't a hand-off.
-    const other = await fetch(`${base}/oauth/continue?${new URLSearchParams({ to: pending })}`);
-    expect(other.status).toBe(400);
   });
 
-  test("a hand-off expires with the sign-in", async () => {
-    const { body } = await register();
-    const url = `${base}/authorize?${new URLSearchParams({
-      client_id: body.client_id!,
-      response_type: "code",
-      code_challenge: "x",
-      code_challenge_method: "S256",
-    })}`;
-    const { pending, cookie } = await consent(url);
-    const location = (await answer(pending, "approve", cookie)).headers.get("Location")!;
+  test("cancelling a web app goes back to it through the hand-off page, its state escaped", async () => {
+    const state = `"><script>alert(1)</script>`;
+    const { pending, cookie } = await consentFor("https://grok.com/oauth/callback", state);
+    const denied = await answer(pending, "deny", cookie);
+    const back = await handedOffTo(denied);
+    expect(`${back.origin}${back.pathname}`).toBe("https://grok.com/oauth/callback");
+    expect(back.searchParams.get("error")).toBe("access_denied");
+    expect(back.searchParams.get("state")).toBe(state);
+    const html = await (await fetch(new URL(denied.headers.get("Location")!, base))).text();
+    expect(html).not.toContain("<script>");
+    // The URL is HTML-escaped in the page (its & as &#38;), and the state percent-encoded inside it.
+    expect(html).toContain(`content="0;url=https://grok.com/oauth/callback?error=access_denied&#38;`);
+    expect(html).toContain("&#38;state=%22%3E%3Cscript%3Ealert%281%29%3C%2Fscript%3E");
+  });
+
+  test("a long client state still gets through the hand-off page, approving or cancelling", async () => {
+    // The longest state /authorize takes, in characters that grow most when sealed and encoded.
+    for (const state of ["漢".repeat(1024), "\u0001".repeat(800)]) {
+      const approving = await consentFor("https://grok.com/oauth/callback", state);
+      expect((await handedOffTo(await answer(approving.pending, "approve", approving.cookie))).origin).toBe("https://anilist.co");
+      const cancelling = await consentFor("https://grok.com/oauth/callback", state);
+      const back = await handedOffTo(await answer(cancelling.pending, "deny", cancelling.cookie));
+      expect(back.searchParams.get("state")).toBe(state);
+    }
+  });
+
+  test("a hand-off expires with the consent page", async () => {
+    const { pending, cookie } = await consentFor(REDIRECT);
+    const approved = (await answer(pending, "approve", cookie)).headers.get("Location")!;
+    const second = await consentFor(REDIRECT);
+    const cancelled = (await answer(second.pending, "deny", second.cookie)).headers.get("Location")!;
     clock += 10 * 60_000;
-    expect((await fetch(new URL(location, base))).status).toBe(400);
+    expect((await fetch(new URL(approved, base))).status).toBe(400);
+    expect((await fetch(new URL(cancelled, base))).status).toBe(400);
   });
 
-  test("cancelling goes straight back to an app's own scheme", async () => {
-    const { body } = await register({ redirect_uris: ["cursor://anysphere.cursor-mcp/oauth/callback"] });
-    const url = `${base}/authorize?${new URLSearchParams({
-      client_id: body.client_id!,
-      response_type: "code",
-      code_challenge: "x",
-      code_challenge_method: "S256",
-      state: "s",
-    })}`;
-    const { pending, cookie } = await consent(url);
+  test("an app with its own scheme is sent straight on, to AniList or back to the app", async () => {
+    const { url, pending, cookie } = await consentFor("cursor://anysphere.cursor-mcp/oauth/callback", "s");
     const denied = await answer(pending, "deny", cookie);
     expect(denied.status).toBe(302);
     const back = new URL(denied.headers.get("Location")!);
     expect(back.protocol).toBe("cursor:");
     expect(back.searchParams.get("error")).toBe("access_denied");
     expect(back.searchParams.get("state")).toBe("s");
-    // Approving still goes through the hand-off page to AniList.
+    // Approving goes straight to AniList, so the chain back to cursor:// starts with the click.
     const again = await consent(url);
-    expect((await handedOffTo(await answer(again.pending, "approve", again.cookie))).origin).toBe("https://anilist.co");
+    const approved = await answer(again.pending, "approve", again.cookie);
+    expect(approved.status).toBe(302);
+    const atAniList = new URL(approved.headers.get("Location")!);
+    expect(`${atAniList.origin}${atAniList.pathname}`).toBe(ANILIST_AUTHORIZE);
+    expect(approved.headers.getSetCookie().some((c) => c.startsWith("aniconnect_signin_"))).toBe(true);
   });
 
   test("opening the consent page twice leaves both pages able to approve", async () => {
