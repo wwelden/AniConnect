@@ -170,7 +170,7 @@ interface Access {
   exp: number;
 }
 
-/** A cancelled sign-in, for the hand-off page to send back to the app (see `OAuthServer.handOff`). */
+/** A cancelled sign-in, for the hand-off page to send back to the app (see `handOff`). */
 interface Cancel {
   /** The client's redirect URI. */
   r: string;
