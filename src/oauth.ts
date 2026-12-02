@@ -289,6 +289,42 @@ function handOff(params: { signin: string } | { cancel: string }): Response {
   });
 }
 
+/**
+ * The look of AniConnect's pages in the browser, in the icon's colors. Inline only: the pages' CSP
+ * allows inline styles and images from AniConnect itself, nothing else (no web fonts or scripts).
+ */
+const PAGE_STYLE = `:root{color-scheme:dark;--bg:#0a0f1f;--text:#e9edf9;--muted:#a3aecb;--faint:#6e7899;--line:#ffffff17;--cyan:#58e5ff;--violet:#ad9bff}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:2rem 1rem;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;
+background:radial-gradient(42rem 32rem at 0% 0%,#58e5ff24,transparent 65%),radial-gradient(40rem 34rem at 100% 100%,#ad9bff2b,transparent 65%),radial-gradient(#ffffff0d 1px,transparent 1.5px) 0 0/22px 22px,var(--bg)}
+main{position:relative;width:100%;max-width:27rem;padding:2rem 1.75rem 1.75rem;border:1px solid var(--line);border-radius:22px;background:linear-gradient(180deg,#151e3bf2,#0e152bf2);box-shadow:0 30px 80px -24px #000c,inset 0 1px 0 #ffffff12;overflow:hidden}
+main::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--cyan),var(--violet))}
+.brand{display:flex;align-items:center;gap:.7rem;margin:0 0 1.6rem;font-weight:650;font-size:1.05rem;letter-spacing:.01em}
+.brand img{width:44px;height:44px;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 28px -6px #58e5ff66}
+h1{margin:0 0 .75rem;font-size:1.55rem;line-height:1.25;letter-spacing:-.015em;font-weight:700}
+p{margin:0 0 1rem;color:var(--muted)}
+b{color:var(--text);font-weight:650}
+code{font:500 .9em/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--cyan);word-break:break-all}
+a{color:var(--cyan);text-underline-offset:3px}
+a:hover{color:#8cefff}
+.dest{margin:0 0 1rem;padding:.8rem 1rem;border:1px solid var(--line);border-radius:14px;background:#080d1c99}
+.dest small{display:block;margin-bottom:.2rem;font-size:.72rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+.note{padding-left:.8rem;border-left:2px solid var(--violet);font-size:.92rem}
+.actions{display:grid;gap:.6rem;margin-top:1.6rem}
+button{font:inherit;font-weight:650;padding:.85rem 1rem;border-radius:14px;border:1px solid transparent;cursor:pointer;transition:transform .15s ease,filter .15s ease,background-color .15s ease,color .15s ease}
+button:focus-visible,a:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+.primary{color:#0a0f1f;background:linear-gradient(90deg,var(--cyan),var(--violet));box-shadow:0 10px 28px -10px #58e5ffaa}
+.primary:hover{filter:brightness(1.08);transform:translateY(-1px)}
+.primary:active{transform:none}
+.secondary{color:var(--muted);background:transparent;border-color:var(--line)}
+.secondary:hover{color:var(--text);background:#ffffff0a}
+.fine{margin:1.4rem 0 0;font-size:.8rem;text-align:center;color:var(--faint)}
+.spinner{width:36px;height:36px;margin:0 0 1.25rem;border-radius:50%;border:3px solid #ffffff14;border-top-color:var(--cyan);border-right-color:var(--violet);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:420px){main{padding:1.6rem 1.25rem 1.4rem;border-radius:18px}h1{font-size:1.35rem}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
+
 /** The page that sends the browser on to `to`, a navigation that the consent form's form-action doesn't cover. */
 function handOffPage(to: string): Response {
   const href = escapeHtml(to);
@@ -300,10 +336,14 @@ function handOffPage(to: string): Response {
 <meta http-equiv="refresh" content="0;url=${href}">
 <title>Connect AniConnect</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}code{word-break:break-all}</style>
+<style>${PAGE_STYLE}</style>
 </head><body>
+<main>
+<div class="spinner" aria-hidden="true"></div>
+<h1>One moment…</h1>
 <p>Taking you to <code>${where}</code>.</p>
 <p><a href="${href}">Continue</a> if nothing happens.</p>
+</main>
 </body></html>
 `,
     {
@@ -324,16 +364,21 @@ function consentPage(name: string | undefined, redirectUri: string, pending: str
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Connect AniConnect</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem}code{word-break:break-all}button{font:inherit;padding:.5rem 1rem;margin-right:.5rem}</style>
+<style>${PAGE_STYLE}</style>
 </head><body>
+<main>
+<div class="brand"><img src="/favicon.svg" alt="" width="44" height="44">AniConnect</div>
 <h1>Connect AniConnect to your AniList?</h1>
 <p>${app} wants to manage your AniList anime and manga lists and your favorites through AniConnect: read them, and add, change and remove what's on them.</p>
-<p>After you sign in on AniList, you'll go back to <code>${escapeHtml(destination(redirectUri))}</code>. Only approve if you just added AniConnect there yourself.</p>
-<form method="post" action="/authorize">
+<div class="dest"><small>After you sign in on AniList, you'll go back to</small><code>${escapeHtml(destination(redirectUri))}</code></div>
+<p class="note">Only approve if you just added AniConnect there yourself.</p>
+<form method="post" action="/authorize" class="actions">
 <input type="hidden" name="pending" value="${escapeHtml(pending)}">
-<button name="action" value="approve">Approve and sign in with AniList</button>
-<button name="action" value="deny">Cancel</button>
+<button name="action" value="approve" class="primary">Approve and sign in with AniList</button>
+<button name="action" value="deny" class="secondary">Cancel</button>
 </form>
+<p class="fine">You sign in on AniList itself. AniConnect never sees your password.</p>
+</main>
 </body></html>
 `;
 }
