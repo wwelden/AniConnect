@@ -293,12 +293,12 @@ function handOff(params: { signin: string } | { cancel: string }): Response {
  * The look of AniConnect's pages in the browser, in the icon's colors. Inline only: the pages' CSP
  * allows inline styles and images from AniConnect itself, nothing else (no web fonts or scripts).
  */
-const PAGE_STYLE = `:root{color-scheme:dark;--bg:#0a0f1f;--text:#e9edf9;--muted:#a3aecb;--faint:#6e7899;--line:#ffffff17;--cyan:#58e5ff;--violet:#ad9bff}
+const PAGE_STYLE = `:root{color-scheme:dark;--bg:#0a0f1f;--text:#e9edf9;--muted:#a3aecb;--faint:#7e89ab;--line:#ffffff17;--cyan:#58e5ff;--violet:#ad9bff}
 *{box-sizing:border-box}
 html{background:var(--bg)}
 body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:2rem 1rem;font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--text);-webkit-font-smoothing:antialiased;
 background:radial-gradient(42rem 32rem at 0% 0%,#58e5ff24,transparent 65%),radial-gradient(40rem 34rem at 100% 100%,#ad9bff2b,transparent 65%),radial-gradient(#ffffff0d 1px,transparent 1.5px) 0 0/22px 22px,var(--bg)}
-main{position:relative;width:100%;max-width:27rem;padding:2rem 1.75rem 1.75rem;border:1px solid var(--line);border-radius:22px;background:linear-gradient(180deg,#151e3bf2,#0e152bf2);box-shadow:0 30px 80px -24px #000c,inset 0 1px 0 #ffffff12;overflow:hidden}
+main{position:relative;width:100%;overflow-wrap:anywhere;max-width:27rem;padding:2rem 1.75rem 1.75rem;border:1px solid var(--line);border-radius:22px;background:linear-gradient(180deg,#151e3bf2,#0e152bf2);box-shadow:0 30px 80px -24px #000c,inset 0 1px 0 #ffffff12;overflow:hidden}
 main::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,var(--cyan),var(--violet))}
 .brand{display:flex;align-items:center;gap:.7rem;margin:0 0 1.6rem;font-weight:650;font-size:1.05rem;letter-spacing:.01em}
 .brand img{width:44px;height:44px;border-radius:12px;box-shadow:0 0 0 1px var(--line),0 8px 28px -6px #58e5ff66}
