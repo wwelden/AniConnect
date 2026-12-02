@@ -481,6 +481,11 @@ describe("authorization checks", () => {
     })}`;
     const { html, pending, cookie, res } = await consent(url);
     expect(html).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg">');
+    // The page's look loads nothing from another site, which its CSP would block: no web fonts, images or scripts.
+    expect(html).toContain('<img src="/favicon.svg"');
+    expect(html).not.toMatch(/url\(|@import|<script|https?:\/\/(?!evil\.example)/);
+    // A long app name with no spaces wraps inside the card instead of being clipped on a phone.
+    expect(html).toMatch(/main\{[^}]*overflow-wrap:anywhere/);
     // What a sign-in can change, all of it: the manga list and favorites too (#109).
     expect(html).toContain("wants to manage your AniList anime and manga lists and your favorites through AniConnect");
     const favicon = await fetch(`${base}/favicon.svg`);
@@ -561,6 +566,9 @@ describe("authorization checks", () => {
     expect(page.headers.get("Cache-Control")).toBe("no-store");
     const html = await page.text();
     expect(html).toContain("<code>https://anilist.co</code>");
+    // Styled like the consent page, with nothing loaded from another site.
+    expect(html).toContain("<main>");
+    expect(html.replace(/https:\/\/anilist\.co[^"<]*/g, "")).not.toMatch(/url\(|@import|<script|https?:\/\//);
     // Reloading it is harmless: it goes to the same place.
     expect(await (await fetch(new URL(location, base))).text()).toBe(html);
 
