@@ -626,12 +626,6 @@ const REMOVE_DESCRIPTION =
 /** How long after a removal is shown it can be confirmed with `confirmed: true`. */
 const CONFIRM_REMOVAL_MS = 10 * 60_000;
 
-/**
- * A write reads its show again before planning from the cached list when the list is older than
- * this, so a change made on anilist.co or in another app since isn't counted from or overwritten.
- */
-const FRESH_LIST_MS = 5_000;
-
 export function createServer(client: AniListClient, options: ServerOptions = {}): McpServer {
   const now = options.now ?? Date.now;
   const user = options.user ?? new UserState();
@@ -1287,22 +1281,15 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     }
   };
 
-  /** Whether a show `find` gave came from a list cached long enough to miss changes made elsewhere. */
-  const aged = (found: Found) => !found.fresh && client.listAge(typeOf(found.media)) > FRESH_LIST_MS;
-
-  /**
-   * Runs `fn` on the show's turn with the show as it is now: read again (with `read`) when
-   * another write to it finished in the meantime, or when `found` may be out of date.
-   */
+  // A cached list can miss even a very recent external edit. Reuse only a direct
+  // read from this call, and only if no other write to this show intervened.
   const onTurn = <T>(
     found: Found,
     readAt: number,
     fn: (media: Media) => Promise<T>,
     read = (id: number) => client.getMedia(id),
-  ): Promise<T> => {
-    const reread = aged(found);
-    return inTurn(found.media.id, readAt, async (stale) => fn(stale || reread ? await read(found.media.id) : found.media));
-  };
+  ): Promise<T> =>
+    inTurn(found.media.id, readAt, async (stale) => fn(stale || !found.fresh ? await read(found.media.id) : found.media));
 
   /** Refuses an episode count (a manga's chapter count) past a show's last, naming the show. */
   const checkEpisodes = (media: Media, progress: number | undefined, language: TitleLanguage) => {
@@ -1927,6 +1914,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   );
 
   const { pendingRemovals } = user;
+  const removalState = (entry: ListEntry) => JSON.stringify([entry.id, snapshot(entry)]);
   const removeTool = server.registerTool(
     "remove_from_list",
     {
@@ -1950,16 +1938,15 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       const viewer = await client.getViewer();
       return onTurn(resolved, readAt, async (media) => {
         const title = displayTitle(media.title, viewer.titleLanguage);
-        let entry = media.mediaListEntry;
+        const entry = media.mediaListEntry;
         const shown = pendingRemovals.get(media.id);
         pendingRemovals.delete(media.id); // a confirmation is used once
         if (!entry) return text(`${title} isn't on your list.`);
         // A deletion goes ahead only once the entry has been put in front of the user or the
         // assistant: in a dialog, or by an earlier call, unchanged since and not long ago.
-        const state = JSON.stringify([entry.id, snapshot(entry)]);
+        const state = removalState(entry);
         const line = describeEntry(media, entry, viewer).replace(/^\[\d+\] /, "");
         if (!(confirmed && shown && shown.entry === state && now() < shown.expires)) {
-          const askedAt = now();
           const answer = canAsk()
             ? await ask({
                 message: `Remove ${title} from your AniList list? ${line}. Its progress, score, dates and notes go with it.`,
@@ -1984,10 +1971,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               `${note}Not removed yet. ${changed}${line}; removing it deletes its progress, score, dates and notes. If this is the show the user asked to remove, call again with confirmed: true; if you're not sure, ask them first.`,
             );
           }
-          // The user took a while to answer: undo should bring back the entry as it is now.
-          if (now() - askedAt > FRESH_LIST_MS) {
-            entry = (await client.getMedia(media.id)).mediaListEntry;
-            if (!entry) return text(`${note}${title} isn't on your list any more.`);
+          // The dialog authorized only the entry the user saw, even if they answered immediately.
+          const current = (await client.getMedia(media.id)).mediaListEntry;
+          if (!current) return text(`${note}${title} isn't on your list any more.`);
+          if (removalState(current) !== state) {
+            return text(`${note}Not removed: ${title} changed while the dialog was open. Call remove_from_list again to confirm the updated entry.`);
           }
         }
         const deleted = await client.deleteEntry(entry.id);
