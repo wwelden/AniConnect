@@ -949,6 +949,67 @@ test("the front page names everything AniConnect manages (#109)", async () => {
   expect(await res.text()).toContain("an MCP server for your AniList anime and manga lists and favorites.");
 });
 
+describe("private metrics", () => {
+  const token = "metrics-only-test-token-32-characters";
+  const read = (bearer = token) => fetch(`${base}/metrics`, { headers: { Authorization: `Bearer ${bearer}` } });
+
+  test("disabled by default and requires a separate operator credential", async () => {
+    expect((await read()).status).toBe(404);
+    await expect(restart({}, { metricsToken: "short" })).rejects.toThrow("METRICS_TOKEN");
+    await restart({}, { metricsToken: token });
+    const { client, provider } = await connectSignedIn();
+    expect((await fetch(`${base}/metrics`)).status).toBe(401);
+    expect((await read(provider.saved!.access_token)).status).toBe(401);
+    expect((await read("wrong")).status).toBe(401);
+    await client.close();
+  });
+
+  test("concurrent calls keep independent request counts and the shared limiter", async () => {
+    const limiter = new RateLimiter(30);
+    await restart({}, { metricsToken: token, limiter });
+    const { client } = await connectSignedIn();
+    await call(client, "search_my_list", {});
+    slowWrites = true;
+    await Promise.all([
+      call(client, "mark_episodes_watched", { anime: DANDADAN }),
+      call(client, "search_my_list", { query: "frieren" }),
+    ]);
+    expect(await (await read()).json()).toMatchObject({
+      tools: {
+        mark_episodes_watched: { calls: 1, errors: 0, requests: 2 },
+        search_my_list: { calls: 2, errors: 0, requests: 2 },
+      },
+    });
+    expect(limiter.snapshot(clock).used).toBe(4);
+    await client.close();
+  });
+
+  test("counts completed handlers, real upstream attempts and OAuth stages without storing inputs", async () => {
+    await restart({}, { metricsToken: token });
+    const { client } = await connectSignedIn();
+    await call(client, "search_my_list", { query: "dandadan" });
+    await call(client, "search_my_list", { query: "frieren" });
+    expect((await call(client, "set_progress", { anime: DANDADAN, episodes: 999 })).isError).toBe(true);
+    await call(client, "rate_anime", { anime: "attack on titan", score: 10 });
+    const before = fake.calls.length;
+    const response = await read();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      startedAt: START,
+      oauth: { consentPages: 1, tokensIssued: 1 },
+      tools: {
+        search_my_list: { calls: 2, errors: 0, ambiguities: 0, durationMs: expect.any(Number), requests: 2 },
+        rate_anime: { calls: 1, errors: 1, ambiguities: 1, durationMs: expect.any(Number), requests: expect.any(Number) },
+        set_progress: { calls: 1, errors: 1, ambiguities: 0, durationMs: expect.any(Number), requests: 1 },
+      },
+    });
+    expect(await (await fetch(`${base}/health`)).text()).not.toContain("search_my_list");
+    expect(fake.calls.length).toBe(before);
+    await client.close();
+  });
+});
+
 describe("health", () => {
   test("/health reports the server's state with no user data and no AniList request", async () => {
     const limiter = new RateLimiter(30);

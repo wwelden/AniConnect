@@ -74,7 +74,7 @@ Then sign in from `/mcp` in a session, or with `claude mcp login aniconnect`.
 code --add-mcp '{"name":"aniconnect","type":"http","url":"https://aniconnect-production.up.railway.app/mcp"}'
 ```
 
-Other clients that support remote MCP servers with OAuth sign-in take the same URL. The steps above for clients other than Claude follow those clients' own docs; they haven't been tried with AniConnect yet.
+Other clients that support remote MCP servers with OAuth sign-in take the same URL. See the [client compatibility matrix](docs/COMPATIBILITY.md) for tested versions and outstanding checks.
 
 Then try: *"Add Frieren to my plan-to-watch list"*, *"What am I currently watching?"*, *"I just watched episode 5 of Dandadan"*, *"Rate Attack on Titan a 9"*.
 
@@ -116,6 +116,15 @@ Then use `bun /absolute/path/to/AniConnect/src/index.ts` as the command:
 claude mcp add aniconnect --scope user --env ANILIST_TOKEN=your-token -- bun /absolute/path/to/AniConnect/src/index.ts
 ```
 
+For Codex CLI, export `ANILIST_TOKEN` in your environment and configure a local server in `~/.codex/config.toml` (replace the path).
+
+```toml
+[mcp_servers.aniconnect]
+command = "bun"
+args = ["/absolute/path/to/AniConnect/src/index.ts"]
+env_vars = ["ANILIST_TOKEN"]
+```
+
 ## Hosting
 
 AniConnect can also run as a remote server that people add by URL, signing in with their AniList account instead of pasting a token. This is the setup for claude.ai (on the web and on mobile) and for any client that supports remote MCP servers with OAuth.
@@ -140,6 +149,7 @@ AniConnect can also run as a remote server that people add by URL, signing in wi
 | `AUTH_SECRET` | 32 or more random characters. AniConnect keeps no database: it seals sign-ins with this. Changing it signs everyone out, unless you keep the old one in `AUTH_SECRET_PREVIOUS`. |
 | `AUTH_SECRET_PREVIOUS` | Optional. The secret `AUTH_SECRET` replaced: sign-ins sealed with it keep working, and nothing new is sealed with it. Sign-ins last a year, so remove it only when you're ready to sign out whoever hasn't signed in since. Each MCP client's registration is sealed too and isn't renewed by signing in again: once this is removed, a client registered before the change is refused at its next sign-in (`unknown client_id`) until it registers again, which in some clients means removing the connector and adding it back. If the old secret leaked, leave this unset: then changing `AUTH_SECRET` signs everyone out, which is what you want. |
 | `CLIENT_IP_HEADER` | Optional. The header your proxy sets to the client's address, used to throttle sign-ins per address; default `X-Real-IP`, which Railway sets. For a list such as `X-Forwarded-For`, the last address is used. A request without the header counts under the connection's own address. |
+| `METRICS_TOKEN` | Optional. A separate random secret of at least 32 characters enables operator access to `/metrics`. Leave unset to disable collection and return 404. |
 | `REVOKED_USERS` | Optional. AniList user IDs, separated by commas, whose access is revoked: their sign-ins stop working and they can't sign in again. Restart the server after changing it. |
 | `PORT` | Port to listen on (default 3000). |
 
@@ -148,6 +158,12 @@ A sign-in lasts as long as the AniList token behind it, a year; then the client 
 The sign-in endpoints are cheap: they keep nothing but the IDs of finished sign-ins and used codes, which expire within 10 minutes. The one costly step is the request each finished sign-in makes to AniList to swap its code for a token, which counts against the server IP's AniList limit; since anyone can start a sign-in, each client address gets 10 of those a minute (see `CLIENT_IP_HEADER`). A sign-in over that gets a page saying how long to wait, and reloading it then finishes the sign-in. The other endpoints have no rate limit; if you ever see abuse, put Cloudflare (or another proxy with rate limiting) in front.
 
 `GET /health` answers `{"status":"ok", ...}` with the version, uptime, the number of open sessions and signed-in users, and the shared AniList limit: the limit, requests in the last minute, how long a 429 still pauses requests, and since the start, requests turned away with a wait and 429s from AniList. It holds no user data, isn't cached and never calls AniList.
+
+### Operator metrics
+
+With `METRICS_TOKEN` configured, send `GET /metrics` over HTTPS with `Authorization: Bearer <metrics token>`. Keep this credential separate from the sign-in secret. Public health checks stay unchanged.
+
+The response contains the process start time in Unix milliseconds and totals since startup. Each tool reports completed handler calls, error results, total elapsed milliseconds (including waits), AniList GraphQL attempts including retries, and ambiguous title matches. Divide duration or requests by calls for averages. Shared requests count once under the initiating call. A partial batch can succeed, and one batch can have several ambiguities. OAuth consent pages and tokens issued are separate counts, so retries can affect their ratio. No tool arguments, titles, user identifiers or tokens are stored in the counters.
 
 ### On Railway
 
@@ -176,6 +192,8 @@ AniConnect keeps no database and writes nothing to disk. Once you've signed in, 
 - Adult (18+) titles are left out of AniList-wide search and name matching unless 18+ content is turned on in your [AniList settings](https://anilist.co/settings). Shows already on your list, and shows you pick by AniList ID, always work. When a name matches only adult titles, the tool says so instead of reporting that the show doesn't exist.
 
 ## Development
+
+See the [release guide](docs/RELEASING.md) and [changelog](CHANGELOG.md).
 
 ```sh
 bun test           # unit, resolver and tool tests against a fake AniList (no network)

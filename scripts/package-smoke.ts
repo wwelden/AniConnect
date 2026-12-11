@@ -12,7 +12,7 @@
  *   bun run smoke:package
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -47,9 +47,13 @@ async function sourceTools(): Promise<string[]> {
 
 const work = mkdtempSync(join(tmpdir(), "aniconnect-pack-"));
 try {
-  // npm pack runs prepack, which builds dist/index.js.
+  // A release keeps the tested tarball. After publication fetch the exact version
+  // back from npm and check it against those bytes before running any of its code.
+  const published = process.argv.includes("--published");
+  const artifact = join(root, `${pkg.name}-${pkg.version}.tgz`);
+  const source = published ? [`${pkg.name}@${pkg.version}`, "--ignore-scripts", "--prefer-online"] : [];
   const packed = (JSON.parse(
-    execFileSync("npm", ["pack", "--json", "--pack-destination", work], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }),
+    execFileSync("npm", ["pack", ...source, "--json", "--pack-destination", work], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }),
   ) as { filename: string; files: { path: string }[] }[])[0]!;
   const files = packed.files.map((f) => f.path).sort();
   check(
@@ -57,10 +61,13 @@ try {
     `tarball holds only the bundle, README, LICENSE and package.json (${files.join(", ")})`,
   );
 
+  const tarball = join(work, packed.filename);
+  if (published) check(Buffer.from(await Bun.file(tarball).bytes()).equals(await Bun.file(artifact).bytes()), "npm returned the tested tarball");
+
   const app = join(work, "app");
   mkdirSync(app);
   execFileSync("npm", ["init", "-y"], { cwd: app, stdio: "ignore" });
-  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", join(work, packed.filename)], {
+  execFileSync("npm", ["install", "--ignore-scripts", "--no-audit", "--no-fund", tarball], {
     cwd: app,
     stdio: ["ignore", "inherit", "inherit"],
   });
@@ -121,6 +128,7 @@ try {
   } finally {
     await bunClient.close();
   }
+  if (!published && process.argv.includes("--save")) copyFileSync(tarball, artifact);
   console.log(`\nPackage smoke test passed (${readdirSync(work).find((f) => f.endsWith(".tgz"))}).`);
 } finally {
   rmSync(work, { recursive: true, force: true });

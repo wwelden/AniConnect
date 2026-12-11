@@ -73,6 +73,7 @@ import {
 } from "./resolve";
 import { formatFinished, formatHistory, isPlanAdd, parsePeriod } from "./history";
 import { tokenWatch } from "./token";
+import type { Metrics } from "./metrics";
 import { Journal, snapshot, undoGroups, type EntryChange } from "./undo";
 import {
   airedEpisodes,
@@ -169,23 +170,26 @@ const currentCall = new AsyncLocalStorage<string | number | undefined>();
  * can read and recover from, fails before any request once the token has expired, and adds a
  * one-line warning when it expires soon.
  */
-function safeFor(client: AniListClient, now: () => number, user: UserState) {
+function safeFor(client: AniListClient, now: () => number, user: UserState, metrics?: Metrics) {
   let watch = user.watches.get(client);
   if (!watch) user.watches.set(client, (watch = tokenWatch(client.tokenExpiresAt, client.renew ?? undefined)));
-  return <A>(fn: (args: A) => Promise<ToolResult>) =>
+  return <A>(name: string, fn: (args: A) => Promise<ToolResult>) =>
     async (args: A, extra?: { requestId?: string | number }): Promise<ToolResult> =>
       currentCall.run(extra?.requestId, async () => {
-        const token = watch(now());
-        if (token && "expired" in token) return { content: [{ type: "text", text: token.expired }], isError: true };
-        let result: ToolResult;
-        try {
-          // However many requests the call makes, its waits for the rate limit end in time.
-          result = await withWaitDeadline(now() + CALL_WAIT_MS, () => fn(args));
-        } catch (err) {
-          result = { content: [{ type: "text", text: (err as Error).message }], isError: true };
-        }
-        if (token) result.content.push({ type: "text", text: token.warning });
-        return result;
+        const run = async (): Promise<ToolResult> => {
+          const token = watch(now());
+          if (token && "expired" in token) return { content: [{ type: "text", text: token.expired }], isError: true };
+          let result: ToolResult;
+          try {
+            // However many requests the call makes, its waits for the rate limit end in time.
+            result = await withWaitDeadline(now() + CALL_WAIT_MS, () => fn(args));
+          } catch (err) {
+            result = { content: [{ type: "text", text: (err as Error).message }], isError: true };
+          }
+          if (token) result.content.push({ type: "text", text: token.warning });
+          return result;
+        };
+        return metrics ? metrics.measure(name, run) : run();
       });
 }
 
@@ -337,6 +341,7 @@ function typoOnly(media: Media, input: string): boolean {
 const ANILIST_LINK = /^(?:https?:\/\/)?(?:www\.)?anilist\.co\/(anime|manga)\/(\d+)(?:[/?#]|$)/i;
 
 interface TargetOptions {
+  metrics?: Metrics;
   /** Where names are looked up; by default the list and search of `type`. */
   source?: AnimeSource;
   /** Whether the call changes the list, so errors say nothing was changed. */
@@ -466,6 +471,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
     };
   }
   if (r.kind === "ambiguous") {
+    options.metrics?.ambiguity();
     const picked = ask && (await pick(ask, r.why, r.candidates, titleLanguage));
     if (picked && "media" in picked) {
       // The dialog can stay open for minutes, and the list may be refetched meanwhile, so the
@@ -577,6 +583,7 @@ export interface ServerOptions {
   user?: UserState;
   /** Set by the hosted server, whose clock's time zone says nothing about the user's (#38). */
   hosted?: boolean;
+  metrics?: Metrics;
 }
 
 /**
@@ -629,7 +636,8 @@ const CONFIRM_REMOVAL_MS = 10 * 60_000;
 export function createServer(client: AniListClient, options: ServerOptions = {}): McpServer {
   const now = options.now ?? Date.now;
   const user = options.user ?? new UserState();
-  const safe = safeFor(client, now, user);
+  const { metrics } = options;
+  const safe = safeFor(client, now, user, metrics);
   client.now = now;
   // The user's date in their AniList time zone (or the one the call gave); without one, the
   // server's local date, which is theirs on their own machine. The hosted server takes UTC.
@@ -689,8 +697,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     return answer;
   };
   /** `target` with the user's form at hand for ambiguous names. */
-  const find = (input: string | number, intent: Intent, options: Omit<TargetOptions, "ask"> = {}) =>
-    target(client, input, intent, { ...options, ask });
+  const find = (input: string | number, intent: Intent, options: Omit<TargetOptions, "ask" | "metrics"> = {}) =>
+    target(client, input, intent, { ...options, ask, metrics });
 
   /** Refuses arguments a search_anime mode doesn't take, rather than ignoring them. */
   const onlyWith = (args: Record<string, unknown>, allowed: string[], mode: string) => {
@@ -894,7 +902,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    safe(async (args) => {
+    safe("search_anime", async (args) => {
       const { airing, similarTo } = args;
       if (airing !== undefined) return airingCalendar({ ...args, airing });
       if (similarTo !== undefined) return recommendations({ ...args, similarTo });
@@ -1031,7 +1039,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    safe(async ({ type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort, favorites, limit, offset }) => {
+    safe("search_my_list", async ({ type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort, favorites, limit, offset }) => {
       const kind: MediaType = type === "manga" ? "MANGA" : "ANIME";
       if (favorites) {
         onlyWith({ favorites, type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort }, ["favorites", "type"], "`favorites`");
@@ -1151,7 +1159,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, timeZone, all }) => {
+    safe("whats_next", async ({ anime, timeZone, all }) => {
       const { zone, note: zoneNote } = await readZone(timeZone);
       const at = now();
       // Streaming links and what a show is about are only wanted for one show, so only that path's lookups fetch them.
@@ -1216,7 +1224,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
-    safe(async ({ period, anime, finished, timeZone }) => {
+    safe("watch_history", async ({ period, anime, finished, timeZone }) => {
       const { zone, note: zoneNote } = await readZone(timeZone);
       const at = now();
       const range = parsePeriod(period ?? (anime === undefined ? "last 7 days" : "all time"), at, zone);
@@ -1327,7 +1335,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       inputSchema: { anime, type: mediaType, status: status.default("PLANNING"), timeZone: userTimeZone },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, status, timeZone }) => {
+    safe("add_to_list", async ({ anime, type, status, timeZone }) => {
       const readAt = user.saves;
       const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(anime, "add", { type: namedType(type) })]);
       const { note } = resolved;
@@ -1356,7 +1364,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       inputSchema: { anime, type: mediaType, status, timeZone: userTimeZone },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, status, timeZone }) => {
+    safe("set_status", async ({ anime, type, status, timeZone }) => {
       const readAt = user.saves;
       const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(anime, "status", { type: namedType(type) })]);
       const { note } = resolved;
@@ -1391,7 +1399,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, score }) => {
+    safe("rate_anime", async ({ anime, type, score }) => {
       const scoreRaw = toRawScore(score);
       const readAt = user.saves;
       const [viewer, resolved] = await Promise.all([client.getViewer(), find(anime, "rate", { type: namedType(type) })]);
@@ -1428,7 +1436,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, favorite }) => {
+    safe("set_favorite", async ({ anime, type, favorite }) => {
       const readAt = user.saves;
       const named = namedType(type) ?? typeInName(anime);
       const viewer = await client.getViewer();
@@ -1571,7 +1579,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    safe(async ({ anime, type, count, timeZone }) =>
+    safe("mark_episodes_watched", async ({ anime, type, count, timeZone }) =>
       applyProgress("mark_episodes_watched", anime, timeZone, namedType(type), (current) => current + count),
     ),
   );
@@ -1598,7 +1606,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, episodes, chapters, volumes, timeZone }) => {
+    safe("set_progress", async ({ anime, type, episodes, chapters, volumes, timeZone }) => {
       const kind = namedType(type, { episodes, chapters, volumes });
       const count = episodes ?? chapters;
       if (count === undefined && volumes === undefined) {
@@ -1794,7 +1802,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
-    safe(async ({ updates, addOnly, dryRun, timeZone }) => {
+    safe("update_shows", async ({ updates, addOnly, dryRun, timeZone }) => {
       if (!dryRun && updates.length > UPDATE_LIMIT) {
         throw new Error(
           `Up to ${UPDATE_LIMIT} updates are saved per call (${DRY_RUN_LIMIT} with dryRun, which saves nothing); split them across calls.`,
@@ -1866,7 +1874,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             if (known) checkType(known, kind, viewer.titleLanguage);
             const resolved: Found = known
               ? { media: known, note: "", fresh: true }
-              : await target(client, u.anime, intent, { source: sources[kind ?? "ANIME"], changes: false, ask: askUser, type: kind });
+              : await target(client, u.anime, intent, { metrics, source: sources[kind ?? "ANIME"], changes: false, ask: askUser, type: kind });
             const kept = (media: Media) => ({
               line: `${resolved.note}Already on your list, unchanged: ${describeEntry(media, media.mediaListEntry, viewer)}`,
               kept: true,
@@ -1930,7 +1938,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
-    safe(async ({ anime, type, confirmed }) => {
+    safe("remove_from_list", async ({ anime, type, confirmed }) => {
       const readAt = user.saves;
       const resolved = await find(anime, "remove", { type: namedType(type) });
       const { note } = resolved;
@@ -2010,7 +2018,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       },
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
-    safe(async ({ count }) => {
+    safe("undo", async ({ count }) => {
       // One undo at a time, so a second one starts from the list the first left behind.
       const run = user.undoing.then(() => undoLatest(count));
       user.undoing = run.catch(() => {});
