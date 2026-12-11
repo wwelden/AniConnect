@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check release tag
+        if: github.event_name == 'release'
+        run: test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+      - run: bun install --frozen-lockfile
+      - run: bun run typecheck
+      - run: bun test
+      - run: bun run smoke:package --save
+      - run: npm publish ./aniconnect-*.tgz --access public --dry-run
+      - name: Validate the MCP listing
+        run: |
+          curl -fsSL https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_linux_amd64.tar.gz -o publisher.tar.gz
+          echo '0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6  publisher.tar.gz' | sha256sum -c -
+          tar xzf publisher.tar.gz mcp-publisher
+          ./mcp-publisher validate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-release
+          path: |
+            aniconnect-*.tgz
+            mcp-publisher
+          if-no-files-found: error
+
+  publish:
+    needs: verify
+    if: github.event_name == 'release' && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-release
+      - run: bun install --frozen-lockfile
+      - name: Publish the tested tarball unless this version already exists
+        env:
+          BOOTSTRAP_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/aniconnect/$version")
+          if [ "$status" = 404 ]; then
+            if [ -n "$BOOTSTRAP_TOKEN" ]; then
+              export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/npmrc"
+              echo '//registry.npmjs.org/:_authToken=${BOOTSTRAP_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+            fi
+            npm publish "./aniconnect-$version.tgz" --access public --provenance
+          else
+            test "$status" = 200
+          fi
+      - name: Verify public npm install and contents
+        run: bun run smoke:package --published
+      - name: Publish the verified version to the MCP Registry
+        run: |
+          chmod +x mcp-publisher
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish

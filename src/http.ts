@@ -13,6 +13,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import pkg from "../package.json";
 import { ANILIST_LIMITER, AniListClient, UserCache, type FetchFn, type RateLimiter } from "./anilist";
+import { Metrics } from "./metrics";
 import { OAuthServer, sha256, type OAuthConfig } from "./oauth";
 import { createServer, UserState } from "./server";
 import { HOSTED_RENEW, tokenUser } from "./token";
@@ -54,6 +55,8 @@ export interface HttpOptions {
    * process's own (see AniListClient), or with `fetch` given, to one per client with no limit.
    */
   limiter?: RateLimiter;
+  /** Enables the private aggregate metrics endpoint. */
+  metricsToken?: string;
 }
 
 interface Account {
@@ -136,6 +139,10 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
   const oauth = await OAuthServer.create(config, { fetch: options.fetch, now });
   /** The limiter every client shares, for /health; none when each client has its own (a fake AniList). */
   const limiter = options.limiter ?? (options.fetch ? null : ANILIST_LIMITER);
+  const metrics = options.metricsToken ? new Metrics() : undefined;
+  if (options.metricsToken && options.metricsToken.length < 32) throw new Error("METRICS_TOKEN must be at least 32 characters.");
+  const metricsAuth = metrics ? await sha256(`Bearer ${options.metricsToken}`) : undefined;
+  const send = metrics ? metrics.countRequests(options.fetch ?? fetch) : options.fetch;
   const accounts = new Map<string, Account>();
   const sessions = new Map<string, Session>();
   /**
@@ -155,7 +162,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
     }
     let client = found.clients.get(hash);
     if (!client) {
-      client = new AniListClient(token, options.fetch, found.cache, options.limiter);
+      client = new AniListClient(token, send, found.cache, limiter ?? undefined);
       client.renew = HOSTED_RENEW;
       client.owner = key;
       found.clients.set(hash, client);
@@ -230,7 +237,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
     }
 
     const { account: user, client } = account(key, token, hash);
-    const server = createServer(client, { now, user: user.user, hosted: true });
+    const server = createServer(client, { now, user: user.user, hosted: true, metrics });
     const transport: WebStandardStreamableHTTPServerTransport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
       onsessioninitialized: (id) => {
@@ -293,8 +300,19 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
           return oauth.resourceMetadata();
         case "/.well-known/oauth-authorization-server":
           return oauth.serverMetadata();
-        case "/authorize":
-          return oauth.authorize(req);
+        case "/authorize": {
+          const response = await oauth.authorize(req);
+          if (metrics && response.ok) metrics.oauth.consentPages++;
+          return response;
+        }
+        case "/metrics": {
+          if (!metrics) return new Response("Not found\n", { status: 404 });
+          const headers = { "Cache-Control": "no-store" };
+          if ((await sha256(req.headers.get("Authorization") ?? "")) !== metricsAuth) {
+            return new Response(null, { status: 401, headers: { ...headers, "WWW-Authenticate": "Bearer" } });
+          }
+          return Response.json({ startedAt, tools: metrics.tools, oauth: metrics.oauth }, { headers });
+        }
         case "/oauth/continue":
           return oauth.continuePage(req);
         case "/oauth/callback":
@@ -311,7 +329,11 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
     if (req.method === "POST") {
       if (pathname === "/register") return oauth.register(req);
       if (pathname === "/authorize") return oauth.approve(req);
-      if (pathname === "/token") return oauth.token(req);
+      if (pathname === "/token") {
+        const response = await oauth.token(req);
+        if (metrics && response.ok) metrics.oauth.tokensIssued++;
+        return response;
+      }
     }
     return new Response("Not found\n", { status: 404 });
   }
@@ -420,7 +442,7 @@ if (import.meta.main) {
     console.error(`AniConnect: ${(err as Error).message}`);
     process.exit(1);
   }
-  const app = await createHttpApp(config);
+  const app = await createHttpApp(config, { metricsToken: process.env.METRICS_TOKEN?.trim() });
   setInterval(() => void app.sweep(), 10 * 60_000).unref();
   const server = Bun.serve({
     ...SERVE_OPTIONS,
