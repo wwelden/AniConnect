@@ -362,14 +362,14 @@ describe("tools", () => {
     expect(fake.entries.get(104578)!.scoreRaw).toBe(90);
   });
 
-  test("the newest of six seasons takes the list, one search and the write (R5.2)", async () => {
+  test("the newest of six seasons takes the list, one search, an entry check and the write (R5.2)", async () => {
     fake.seed(PERSONA);
     const r = await call("add_to_list", { anime: "the new season of my hero academia" });
     expect(r.text).toContain("[139630] My Hero Academia Season 6");
     expect(fake.entries.get(139630)!.status).toBe("PLANNING");
     // The viewer lookup happens once per session, so it isn't counted.
     const requests = fake.calls.filter((c) => !c.query.includes("Viewer"));
-    expect(requests.map((c) => (c.query.includes("mutation") ? "write" : c.query.includes("search:") ? "search" : c.query.includes("MediaListCollection") ? "list" : "other"))).toEqual(["list", "search", "write"]);
+    expect(requests.map((c) => (c.query.includes("mutation") ? "write" : c.query.includes("search:") ? "search" : c.query.includes("MediaListCollection") ? "list" : "other"))).toEqual(["list", "search", "other", "write"]);
   });
 
   test("ambiguous names change nothing and list the candidates", async () => {
@@ -883,7 +883,7 @@ describe("list cache (R5.4)", () => {
   beforeEach(async () => {
     clock = Date.parse("2026-11-17T12:00:00Z");
     fake.seed(PERSONA);
-    const anilist = new AniListClient("t", fake.fetch);
+    const anilist = new AniListClient("t", (url, init) => fake.fetch(url, init));
     anilist.sleep = async () => {};
     const server = createServer(anilist, { now: () => clock });
     const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -894,12 +894,12 @@ describe("list cache (R5.4)", () => {
   test("two progress updates in a row fetch the list once and count from the first", async () => {
     let r = await run("mark_episodes_watched", { anime: "jjk" });
     expect(r.text).toContain("episode 3 -> 4");
-    expect(r.requests.filter((k) => k !== "viewer")).toEqual(["list", "write"]);
+    expect(r.requests.filter((k) => k !== "viewer")).toEqual(["list", "other", "write"]);
 
     clock += 2_000;
     r = await run("mark_episodes_watched", { anime: "jjk" });
     expect(r.text).toContain("episode 4 -> 5");
-    expect(r.requests).toEqual(["write"]);
+    expect(r.requests).toEqual(["other", "write"]);
     expect(fake.entries.get(145064)!.progress).toBe(5);
   });
 
@@ -946,7 +946,7 @@ describe("list cache (R5.4)", () => {
   test("a status search after a write is served from the patched cache", async () => {
     await run("search_my_list", { status: "PAUSED" });
     let r = await run("set_status", { anime: "dandadan", status: "PAUSED" });
-    expect(r.requests).toEqual(["write"]);
+    expect(r.requests).toEqual(["other", "write"]);
 
     r = await run("search_my_list", { status: "PAUSED" });
     expect(r.requests).toEqual([]);
@@ -993,9 +993,14 @@ describe("list cache (R5.4)", () => {
 
   test("a failed write drops the cache", async () => {
     await run("search_my_list", {});
-    fake.rateLimited = true;
-    expect((await run("mark_episodes_watched", { anime: "dandadan" })).isError).toBe(true);
-    fake.rateLimited = false;
+    const fetch = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (JSON.parse(init.body as string).query.includes("mutation")) return new Response("down", { status: 500 });
+      return fetch(url, init);
+    };
+    const failed = await run("mark_episodes_watched", { anime: "dandadan" });
+    expect(failed.isError).toBe(true);
+    expect(failed.text).toContain("may or may not have been saved");
     const r = await run("search_my_list", { query: "dandadan" });
     expect(r.requests).toEqual(["list"]);
   });

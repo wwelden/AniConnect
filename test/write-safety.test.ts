@@ -53,8 +53,8 @@ beforeEach(async () => {
   await connect();
 });
 
-/** Loads the list into the cache, then moves the clock on past the point where it is trusted for a write. */
-async function warmThenWait(ms = 20_000) {
+/** Loads the list into the cache, then advances the clock before an external edit. */
+async function warmThenWait(ms = 1_000) {
   await call("search_my_list", {});
   clock += ms;
 }
@@ -114,10 +114,20 @@ describe("writes read the show fresh when the cached list may be out of date", (
     expect(r.requests.filter((k) => k === "write")).toHaveLength(3);
   });
 
-  test("a list fetched moments ago is trusted: no extra request", async () => {
-    await warmThenWait(2_000);
+  test("even a list cached in the same millisecond is refreshed before writing", async () => {
+    await warmThenWait(0);
     const r = await call("mark_episodes_watched", { anime: "dandadan" });
-    expect(r.requests).toEqual(["write"]);
+    expect(r.requests).toEqual(["other", "write"]);
+  });
+
+  test("a failed refresh never falls back to cached progress", async () => {
+    await warmThenWait(0);
+    fake.entries.get(DANDADAN)!.progress = 11;
+    fake.rateLimited = true;
+    const result = await call("mark_episodes_watched", { anime: "dandadan" });
+    expect(result.isError).toBe(true);
+    expect(result.requests).not.toContain("write");
+    expect(fake.entries.get(DANDADAN)!.progress).toBe(11);
   });
 
   test("a show given by ID is read fresh already, so no second read", async () => {
@@ -154,7 +164,7 @@ describe("removing without a dialog takes two calls", () => {
 
   test("an entry changed since it was shown is not removed", async () => {
     await call("remove_from_list", { anime: "dandadan" });
-    clock += 20_000;
+    clock += 1_000;
     fake.entries.get(DANDADAN)!.progress = 9;
     const r = await call("remove_from_list", { anime: "dandadan", confirmed: true });
     expect(r.text).toContain("changed since");
@@ -197,14 +207,18 @@ describe("removing without a dialog takes two calls", () => {
   });
 });
 
-test("a removal accepted after a while journals the entry as it was when deleted", async () => {
+test("a changed entry needs a new dialog confirmation and undo restores the newly confirmed progress", async () => {
   await connect({ elicitation: {} }, () => {
-    clock += 20_000;
+    clock += 1_000;
     fake.entries.get(DANDADAN)!.progress = 9; // logged on anilist.co while the dialog was open
     return { action: "accept", content: { confirm: true } };
   });
+  const first = await call("remove_from_list", { anime: "dandadan" });
+  expect(first.text).toContain("changed");
+  expect(fake.entries.get(DANDADAN)?.progress).toBe(9);
   const r = await call("remove_from_list", { anime: "dandadan" });
   expect(r.text).toContain("Removed DAN DA DAN");
+  expect(fake.entries.has(DANDADAN)).toBe(false);
   await call("undo");
   expect(fake.entries.get(DANDADAN)!.progress).toBe(9);
 });

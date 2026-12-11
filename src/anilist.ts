@@ -267,8 +267,7 @@ export const FAVORITES_PAGE = 25;
 /**
  * How long the user's list is reused before it is fetched again (requirement R5.4).
  * Our own writes patch it, so this only bounds how long changes made elsewhere
- * (anilist.co, a scrobbler) take to show up in reads. A write reads its show again
- * when the list is older than a few seconds (FRESH_LIST_MS in server.ts).
+ * (anilist.co, a scrobbler) take to show up in reads. Writes read the target entry directly.
  */
 export const LIST_TTL_MS = 60_000;
 
@@ -1069,16 +1068,6 @@ export class AniListClient {
     }
     const entries = [...(await list.entries).values()];
     return status ? entries.filter((e) => e.status === status) : entries;
-  }
-
-  /**
-   * How long ago the cached list was fetched, so a write can tell whether a show taken from it
-   * may miss a change made elsewhere since. Infinity when none is cached: one dropped after a
-   * failed or overlapping write may have been read before it was dropped.
-   */
-  listAge(type: MediaType = "ANIME"): number {
-    const list = this.cache.lists[type];
-    return list ? this.now() - list.fetchedAt : Infinity;
   }
 
   private async fetchMyList(type: MediaType): Promise<Map<number, ListItem>> {
