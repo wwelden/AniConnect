@@ -22,7 +22,7 @@ const fake = personaFake();
 const http = serveFake(fake);
 const client = new Client({ name: "probe", version: "0" });
 await client.connect(
-  new StdioClientTransport({ command: spec.command, args: spec.args, env: { ...process.env, ...spec.env(http.url) } as Record<string, string>, stderr: "inherit" }),
+  new StdioClientTransport({ command: spec.command, args: spec.args, env: { PATH: process.env.PATH, ...spec.env(http.url) } as Record<string, string>, stderr: "inherit" }),
 );
 try {
   const { tools } = await client.listTools();

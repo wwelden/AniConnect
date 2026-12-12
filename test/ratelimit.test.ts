@@ -285,7 +285,7 @@ describe("sharing the limit fairly between users", () => {
       (async () => {
         await bob.request(QUERY);
         await clock.sleep(1_000);
-        const burst = Promise.all(Array.from({ length: 35 }, () => outcome(alice.request(QUERY))));
+        const burst = Promise.all(Array.from({ length: 35 }, (_, id) => outcome(alice.request(QUERY, { id }))));
         await clock.sleep(1_000);
         const next = await outcome(bob.request(QUERY));
         return { burst: await burst, next };

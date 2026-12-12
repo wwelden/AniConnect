@@ -37,6 +37,7 @@ export const SERVERS: Record<string, EvalServer> = {
     args: [join(import.meta.dir, "fake-server.ts")],
     env: (anilistUrl) => ({ ANILIST_URL: anilistUrl }),
   },
+  grinv: { key: "grinv", command: "npx", args: ["-y", "anilist-mcp-server@0.12.0"], env: (url) => nodeEnv(url, { ANILIST_ACCESS_TOKEN: TOKEN }) },
   // github.com/gavxm/ani-mcp
   "ani-mcp": {
     key: "animcp",

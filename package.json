@@ -24,6 +24,8 @@
     "start": "bun src/index.ts",
     "build": "bun scripts/build.ts",
     "prepack": "bun run build",
+    "smoke:clients": "bun scripts/client-smoke.ts",
+    "benchmark": "bun evals/compare.ts",
     "smoke:package": "bun scripts/package-smoke.ts",
     "serve": "bun src/http.ts",
     "test": "bun test",

@@ -302,10 +302,10 @@ describe("the manga list", () => {
     expect(fake.calls.length).toBe(before);
   });
 
-  test("anime-only tools refuse a manga's ID", async () => {
+  test("whats_next recognizes a manga ID", async () => {
     const r = await call("whats_next", { anime: CSM_MANGA });
-    expect(r.isError).toBe(true);
-    expect(r.text).toBe("Chainsaw Man is a manga, and whats_next covers anime only.");
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("70/232 chapters");
   });
 
   test("search_my_list sorts the manga list by chapters for length", async () => {
@@ -421,17 +421,17 @@ describe("a name that says manga (#104)", () => {
   });
 });
 
-describe("tools that cover anime only, asked about a manga by name (#105)", () => {
+describe("manga reads by name (#105)", () => {
   test("watch_history says Vagabond is a manga, not that it isn't on AniList", async () => {
     const r = await call("watch_history", { anime: "vagabond" });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain("Vagabond is a manga, and watch_history covers anime only.");
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("No manga list activity for Vagabond");
   });
 
   test("whats_next says so too", async () => {
     const r = await call("whats_next", { anime: "vagabond" });
-    expect(r.isError).toBe(true);
-    expect(r.text).toContain("Vagabond is a manga, and whats_next covers anime only.");
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("300/? chapters");
   });
 
   test("a name the anime list has is still the anime", async () => {
@@ -439,12 +439,12 @@ describe("tools that cover anime only, asked about a manga by name (#105)", () =
     expect(r.isError).toBe(false);
   });
 
-  test("the descriptions and instructions say these cover anime only", async () => {
+  test("the descriptions and instructions advertise manga reads", async () => {
     const { tools } = await client.listTools();
     for (const name of ["watch_history", "whats_next"]) {
-      expect(tools.find((t) => t.name === name)!.description).toContain("Anime only");
+      expect(tools.find((t) => t.name === name)!.description).toContain("type manga");
     }
-    expect(client.getInstructions()).toContain("search_anime, watch_history and whats_next cover anime only.");
+    expect(client.getInstructions()).toContain("manga catalog search");
   });
 });
 
@@ -459,17 +459,18 @@ describe("review follow-ups for #104 and #105", () => {
   test("a name that says manga isn't the anime's, even with the manga off the manga list", async () => {
     fake.entries.delete(FRIEREN_MANGA);
     const h = await call("watch_history", { anime: "frieren manga" });
-    expect(h.text).toBe('"frieren manga" names a manga, and watch_history covers anime only.');
+    expect(h.text).toContain("No manga list activity for Frieren");
   });
 
-  test("an anime-only tool says a name that says manga is a manga", async () => {
+  test("a manga qualifier selects the reading tools", async () => {
     for (const tool of ["whats_next", "watch_history"]) {
       const r = await call(tool, { anime: "vagabond manga" });
-      expect(r.text).toContain(`Vagabond is a manga, and ${tool} covers anime only.`);
+      expect(r.isError).toBe(false);
+      expect(r.text).toContain(tool === "whats_next" ? "300/? chapters" : "manga list activity");
     }
     // Even when an anime of the name is on the list.
     const r = await call("whats_next", { anime: "frieren manga" });
-    expect(r.text).toContain("is a manga, and whats_next covers anime only.");
+    expect(r.text).toContain("[118586]");
   });
 });
 
@@ -488,4 +489,102 @@ test("volumes alone don't reopen a completed manga matched only through a typo (
   expect(r.isError).toBe(true);
   expect(r.text).toContain("is completed, and volume 5 would move it back to Reading. The name matched it only allowing for a typo");
   expect(fake.entries.get(PUNPUN)).toMatchObject({ status: "COMPLETED", progressVolumes: 13 });
+});
+
+describe("discovery and insights", () => {
+  test("catalog filters use manga publication years and chapters", async () => {
+    const r = await call("search_anime", { type: "manga", query: "Chainsaw Man", year: 2018, maxChapters: 232 });
+    expect(r.text).toContain("[105778]");
+    expect(r.text).not.toContain("[127230]");
+    expect((await call("search_anime", { type: "manga", airing: "today" })).isError).toBe(true);
+    expect((await call("search_anime", { type: "manga", maxEpisodes: 12 })).isError).toBe(true);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("manga recommendations exclude anime and completed works", async () => {
+    fake.recommendations.set(CSM_MANGA, [{ id: PUNPUN, rating: 5 }, { id: CSM_ANIME, rating: 8 }]);
+    const result = await call("search_anime", { type: "manga", similarTo: CSM_MANGA });
+    expect(result.text).toContain("[34632]");
+    expect(result.text).not.toContain("[127230]");
+  });
+
+  test("reading report and history use chapters and manga activity only", async () => {
+    await call("set_progress", { anime: CSM_MANGA, chapters: 73 });
+    const history = await call("watch_history", { type: "manga" });
+    expect(history.text).toContain("read chapters 71-73");
+    expect((await call("watch_history")).text).not.toContain("read chapters");
+    expect((await call("whats_next", { type: "manga" })).text).toContain("159 chapters left");
+    await call("set_status", { anime: CSM_MANGA, status: "COMPLETED" });
+    expect((await call("watch_history", { type: "manga", finished: true })).text).toContain("Chainsaw Man");
+    expect((await call("search_my_list", { type: "manga", recapYear: 2026 })).text).toContain("1 title with a finish date");
+    expect((await call("search_my_list", { type: "manga", recapYear: 2025 })).text).toContain("0 titles");
+  });
+
+  test("picks explain taste and exclude listed titles in both catalogs", async () => {
+    for (const type of ["anime", "manga"]) {
+      const result = await call("search_anime", { type, personalized: true });
+      expect(result.text).toContain("matches your taste");
+      for (const id of fake.entries.keys()) expect(result.text).not.toContain(`[${id}]`);
+    }
+    expect((await call("search_anime", { personalized: true, query: "ignored" })).isError).toBe(true);
+    expect(fake.writes).toHaveLength(0);
+  });
+
+  test("stats and comparisons omit notes and private matches", async () => {
+    const e = fake.entries.get(FRIEREN_ANIME)!;
+    e.private = true;
+    e.notes = "secret";
+    const stats = await call("search_my_list", { report: "stats" });
+    expect(stats.text).toContain("Mean score");
+    expect(stats.text).toContain("Strongest genres");
+    expect(stats.text).not.toContain("secret");
+    const common = await call("search_my_list", { compareWith: fake.viewerName });
+    expect(common.text).toContain("Mean rating difference: 0.00");
+    expect(common.text).not.toContain("Frieren");
+    expect(common.text).not.toContain("secret");
+    expect((await call("search_my_list", { compareWith: "missing-user" })).isError).toBe(true);
+    expect((await call("search_my_list", { report: "stats", status: "CURRENT" })).isError).toBe(true);
+  });
+
+  test("franchise order works backwards from a sequel", async () => {
+    const r = await call("whats_next", { anime: "Mob Psycho 100 II", order: true });
+    expect(r.text).toContain("Suggested watch order");
+    expect(r.text).toContain("Mob Psycho 100 III");
+    expect(r.text.indexOf("1. [")).toBeGreaterThan(-1);
+    expect(r.text.split("1. [")[1]!.split("\n")[0]).toContain("Mob Psycho 100 (TV");
+    expect((await call("whats_next", { anime: CSM_MANGA, order: true })).text).toContain("reading order");
+    expect((await call("whats_next", { order: true })).isError).toBe(true);
+  });
+});
+
+test("following feed keeps friends separate from my history and finish dates", async () => {
+  fake.activities.push({ id: 500, friend: "Mika", mediaId: CSM_MANGA, type: "MANGA_LIST", status: "read chapter", progress: "4", createdAt: NOW / 1000 - 10 });
+  const feed = await call("watch_history", { following: true, type: "manga" });
+  expect(feed.text).toContain("Mika · Chainsaw Man: read chapter 4");
+  expect((await call("watch_history", { type: "manga" })).text).not.toContain("read chapter 4");
+  expect((await call("watch_history", { following: true, finished: true })).isError).toBe(true);
+  expect([...fake.unmodeled]).toEqual([]);
+});
+
+test("taste summarizes ratings and drops, and personalized picks respect genre exclusions", async () => {
+  const taste = await call("search_my_list", { report: "taste" });
+  expect(taste.text).toContain("Genre preferences");
+  expect(taste.text).toContain("rated");
+  expect(taste.text).toContain("dropped");
+  const filtered = await call("search_anime", { personalized: true, genres: ["Action"], exclude: ["Comedy"] });
+  expect(filtered.isError).toBe(false);
+  expect(filtered.text).toContain("matches your taste");
+  for (const match of filtered.text.matchAll(/\[(\d+)\]/g)) {
+    const media = await new AniListClient("token", fake.fetch).getMany([Number(match[1])], { oneShow: true });
+    expect(media[0]?.genres).toContain("Action");
+    expect(media[0]?.genres).not.toContain("Comedy");
+  }
+});
+
+test("a new user gets popular picks without fabricated taste claims", async () => {
+  fake.entries.clear();
+  const picks = await call("search_anime", { personalized: true, limit: 2 });
+  expect(picks.text).toContain("Popular picks");
+  expect(picks.text).not.toContain("matches your taste");
+  expect(picks.text.match(/\[\d+\]/g)).toHaveLength(2);
 });

@@ -46,7 +46,7 @@ function isFavoriteChange(c: Change): c is FavoriteChange {
 export interface ChangeGroup {
   tool: string;
   changes: Change[];
-  /** Order on the journal, so groups put back after a failed undo go back where they were. */
+  /** Stable identity for matching a partially undone group to the original. */
   seq?: number;
 }
 
@@ -81,30 +81,74 @@ function same(a: Snapshot | null, b: Snapshot | null): boolean {
 /** How many tool calls' worth of changes are kept. */
 export const JOURNAL_LIMIT = 50;
 
-/** Changes made through this server, newest last, so they can be undone. Lives as long as the process. */
+export interface JournalStore {
+  load(): Promise<ChangeGroup[]>;
+  save(groups: ChangeGroup[]): Promise<void>;
+}
+
+/** Changes made through this server, newest last. Concurrent tools share a single load and ordered saves. */
 export class Journal {
   private groups: ChangeGroup[] = [];
   private recorded = 0;
+  private loaded?: Promise<void>;
+  private saving = Promise.resolve();
+  private dirty = false;
+
+  constructor(private readonly store?: JournalStore) {}
+
+  get persistent() { return !!this.store; }
+
+  async ready() {
+    if (!this.store) return;
+    await (this.loaded ??= this.store.load().then(groups => {
+      this.groups = groups.slice(-JOURNAL_LIMIT);
+      this.recorded = this.groups.at(-1)?.seq ?? 0;
+    }).catch(err => {
+      this.loaded = undefined;
+      throw err;
+    }));
+  }
+
+  async flush() {
+    const store = this.store;
+    if (!store) return;
+    const save = this.saving.then(async () => {
+      if (!this.dirty) return;
+      this.dirty = false;
+      try {
+        await store.save(this.groups.slice());
+      } catch (err) {
+        this.dirty = true;
+        throw err;
+      }
+    });
+    this.saving = save.catch(() => {});
+    await save;
+  }
 
   record(tool: string, changes: Change[]): void {
     const real = changes.filter((c) => (isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after)));
     if (real.length === 0) return;
+    this.dirty = true;
     this.groups.push({ tool, changes: real, seq: ++this.recorded });
     if (this.groups.length > JOURNAL_LIMIT) this.groups.shift();
   }
 
-  /** Takes the newest `count` groups off the journal, newest first. */
-  take(count: number): ChangeGroup[] {
-    return this.groups.splice(Math.max(0, this.groups.length - count)).reverse();
+  /** A concurrent write may flush to disk while AniList is answering the undo.
+   * Keep the selected groups until the result is known. UserState serializes undos. */
+  latest(count: number): ChangeGroup[] {
+    return this.groups.slice(-count).reverse();
   }
 
-  /**
-   * Returns groups (newest first, as `take` gave them) that weren't undone after all, each where
-   * it was: a change recorded while the undo ran stays the newest.
-   */
-  putBack(groups: ChangeGroup[]): void {
-    this.groups.push(...[...groups].reverse());
-    this.groups.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
+  /** Replace only the selected groups, preserving newer writes and any unfinished changes. */
+  finishUndo(selected: ChangeGroup[], pending: ChangeGroup[]): void {
+    const remaining = new Map(pending.filter(g => g.changes.length).map(g => [g.seq, g]));
+    this.groups = this.groups.flatMap(group => {
+      if (!selected.includes(group)) return [group];
+      const rest = remaining.get(group.seq);
+      return rest ? [rest] : [];
+    });
+    this.dirty = true;
   }
 
   get size(): number {
@@ -156,9 +200,10 @@ export async function undoGroups(
       group.changes.pop();
     }
   } catch (err) {
-    journal.putBack(pending.filter((g) => g.changes.length));
     const done = lines.length ? `Undone so far:\n${lines.join("\n")}\n` : "";
     throw new Error(`${done}${(err as Error).message} The rest can still be undone: call undo again.`);
+  } finally {
+    journal.finishUndo(groups, pending);
   }
   return lines.join("\n");
 }

@@ -30,7 +30,26 @@ https://aniconnect-production.up.railway.app/mcp
 | `undo` | Take back the last change, or the last few, exactly: a removed show comes back with its progress, score, dates and notes, a show just added is removed again, and a favorite goes back the way it was. |
 | `whats_next` | What to watch next: aired episodes you haven't seen and how long they take, when the next ones air, shows on hold with episodes left, and the next season or sequel movie of shows you've finished. On a long list each section lists the first few (what just aired, then the shows closest to done) and says how many more it has; `all` lists every show. Or ask about one show ("what's Frieren about?", "when's the next Apothecary Diaries episode?", "where can I watch Frieren?"), which also gives a short spoiler-free synopsis, its genres, studio, source material and main tags, and where it streams. |
 
-**Manga.** The list tools (`add_to_list`, `set_status`, `rate_anime`, `set_favorite`, `mark_episodes_watched`, `set_progress`, `update_shows`, `remove_from_list`, `undo`, and `search_my_list`) work on your manga list too: *"I read chapter 74 of Chainsaw Man"*, *"I'm on volume 5 of Berserk"*, *"what manga am I reading?"*. The assistant passes `type: "manga"`, or chapters and volumes in place of episodes, when you talk about a manga; a name that says so ("Chainsaw Man manga") means the manga too; otherwise a name means the anime, unless only your manga list has it, in which case AniConnect asks which one you mean instead of adding the anime. Reaching the last chapter completes a manga, as the last episode does a show. AniList counts a manga's chapters only once it has finished, so for one still running, give the chapter number rather than "I'm caught up". Searching all of AniList, `watch_history` and `whats_next` are for anime only so far.
+**Manga.** The list tools (`add_to_list`, `set_status`, `rate_anime`, `set_favorite`, `mark_episodes_watched`, `set_progress`, `update_shows`, `remove_from_list`, `undo`, and `search_my_list`) work on your manga list too: *"I read chapter 74 of Chainsaw Man"*, *"I'm on volume 5 of Berserk"*, *"what manga am I reading?"*. The assistant passes `type: "manga"`, or chapters and volumes in place of episodes, when you talk about a manga; a name that says so ("Chainsaw Man manga") means the manga too; otherwise a name means the anime, unless only your manga list has it, in which case AniConnect asks which one you mean instead of adding the anime. Reaching the last chapter completes a manga, as the last episode does a show. AniList counts a manga's chapters only once it has finished, so for one still running, give the chapter number rather than "I'm caught up". Use `type: "manga"` with `search_anime`, `watch_history` and `whats_next` for catalog search, chapter history, reading progress and sequels. Publication year and `maxChapters` work for manga. Seasons and episode schedules apply only to anime.
+
+### Discovery, reports and friends
+
+All these requests are read-only. Each works with `type: "manga"` as well.
+
+| Ask | MCP call |
+|---|---|
+| What would I like that I haven't added yet? | `search_anime({ personalized: true, limit: 5 })` |
+| Recommend action manga without horror | `search_anime({ type: "manga", personalized: true, genres: ["Action"], exclude: ["Horror"] })` |
+| What order should I watch Mob Psycho 100 in? | `whats_next({ anime: "Mob Psycho 100", order: true })` |
+| Which genres do I rate highest or drop? | `search_my_list({ report: "taste" })` |
+| Show my rating distribution and estimated watch time | `search_my_list({ report: "stats" })` |
+| Give me my 2025 reading recap | `search_my_list({ type: "manga", recapYear: 2025 })` |
+| What do Mika and I both plan to watch? | `search_my_list({ compareWith: "Mika" })` |
+| What did people I follow watch this week? | `watch_history({ following: true, period: "this week" })` |
+
+Picks rank up to two pages of 50 popular titles using genre preferences, ratings and list status. Drops and low scores lower a genre's weight. Picks exclude your list, unreleased and cancelled titles, and sequels with an unfinished direct prequel. New users get popular suggestions. A recap groups titles by their saved completion year. The episode and chapter totals reflect current progress on those titles, so they can include earlier years. Missing runtimes contribute no minutes.
+
+Franchise order follows same-medium prequel and sequel links for up to eight rounds or 50 titles. It uses release dates for parallel branches and flags cycles or a traversal limit. The reading overview checks up to 50 completed titles for sequels. Comparisons use visible entries and scores out of ten, exclude private entries, and never fetch a friend's notes. The following feed reads up to 50 list updates per request.
 
 Project goals and requirements: [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
@@ -171,19 +190,25 @@ Connect the repo to a Railway service, then in the service's settings:
 
 - **Start command**: `bun run serve`. Railway would otherwise run the `start` script, which is the local server and needs `ANILIST_TOKEN`.
 - **Healthcheck path**: `/health`.
-- **Replicas**: 1. Sessions, undo history and the order of writes to each show are kept in memory, so a second copy wouldn't see the first one's.
+- **Replicas**: 1. Sessions and per-title write ordering live in one process. Concurrent identical reads on the same hosted sign-in share an upstream request until it finishes or a write intervenes.
 - **Variables**: the settings above (`PORT` is set by Railway), plus `RAILWAY_DEPLOYMENT_DRAINING_SECONDS=30`. On a redeploy AniConnect waits up to 20 seconds for requests in progress, such as a list change, before it exits; Railway's draining time has to be longer, or it stops the server first.
 - Turn on **Wait for CI**, so only commits that pass the tests are deployed, and leave PR environments off.
 
-`packageManager` in package.json pins the Bun version Railway builds with. A redeploy keeps everyone signed in, since sign-ins are sealed with `AUTH_SECRET`, but clears undo history and the cached lists: undo then covers only changes made since the restart.
+`packageManager` in package.json pins the Bun version Railway builds with. A redeploy keeps everyone signed in, since sign-ins are sealed with `AUTH_SECRET`, but clears cached lists and any in-memory undo history.
+
+### Optional encrypted undo storage
+
+For hosted or local use, set `ANICONNECT_UNDO_DIR` to a private persistent directory outside the checkout and `ANICONNECT_UNDO_KEY` to a separate random secret of at least 32 characters. Generate it once with `openssl rand -base64 32` and keep it stable across restarts. Run a single writer per account and directory. Local mode verifies the token with AniList at startup when storage is enabled.
+
+The last 50 changed calls per account survive restarts and idle eviction. Each account's AES-256-GCM encrypted file may include titles, private notes, list settings, dates and scores. Files remain until the history empties or the operator removes them. Changing the key starts a new history and leaves the old files inaccessible without the old key. To erase all history, stop the service and remove its dedicated undo files. A disk failure after an AniList change produces a warning. Check your list before retrying. AniList and local writes cannot be committed atomically.
 
 ### Privacy
 
-AniConnect keeps no database and writes nothing to disk. Once you've signed in, the only lasting copy of your AniList token is inside the access token AniConnect gives your MCP client, encrypted with the server's `AUTH_SECRET` so that only the server can read it. While you use it, the server keeps your token, your AniList settings, a copy of your list (reused for up to a minute before it's fetched again) and your undo history in memory, and drops them once you've been idle for an hour (it checks every ten minutes) or when it restarts. It reads or changes your list only when a tool call asks it to, sends tool results only to the MCP client that asked, and makes list changes, including undos, only through AniList. It doesn't log your list reads or writes: it logs its address when it starts and, when a request fails unexpectedly, the method, path and error message, never the request or its results. Its `/health` page shows only totals across all users. To throttle sign-ins it keeps, for a minute, when each address finished one. To cut off access, revoke AniConnect in your AniList settings. Run locally, AniConnect talks only to your MCP client and to AniList, with the token you give it in `ANILIST_TOKEN`.
+By default AniConnect keeps no database and writes no account data to disk. Operators who enable encrypted undo storage retain the history described above. Once you've signed in, the only lasting copy of your AniList token is inside the access token AniConnect gives your MCP client, encrypted with the server's `AUTH_SECRET` so that only the server can read it. While you use it, the server keeps your token, your AniList settings, a copy of your list (reused for up to a minute before it's fetched again) and your undo history in memory, and drops them once you've been idle for an hour (it checks every ten minutes) or when it restarts. It reads or changes your list only when a tool call asks it to, sends tool results only to the MCP client that asked, and makes list changes, including undos, only through AniList. It doesn't log your list reads or writes: it logs its address when it starts and, when a request fails unexpectedly, the method, path and error message, never the request or its results. Its `/health` page shows only totals across all users. To throttle sign-ins it keeps, for a minute, when each address finished one. To cut off access, revoke AniConnect in your AniList settings. Run locally, AniConnect talks only to your MCP client and to AniList, with the token you give it in `ANILIST_TOKEN`.
 
 ## Notes
 
-- Undo covers changes AniConnect made since it started (the last 50), not ones made on anilist.co. A show changed elsewhere after AniConnect changed it is left alone. AniList's activity feed keeps its posts about an undone change.
+- Undo covers the last 50 changed calls retained by AniConnect. Changes made on anilist.co are outside that history. A show changed elsewhere after AniConnect changed it is left alone. AniList's activity feed keeps its posts about an undone change.
 - AniList allows 30 requests a minute (90 when its API isn't degraded; AniConnect follows the limit AniList reports). A request waits up to 30 seconds for room under the limit, and a tool call's waits all end within 40 seconds; past that, the tool says how long to wait instead. A read that fails on AniList's side (a 5xx or a dropped connection) is tried once more a second later; a change never is, since it may have been saved.
 - Titles come back in the language you picked on AniList (Settings, Anime & Manga, Title Language): English, romaji or native. You can still name shows in any language. When a name could mean more than one show, the choices also list a second title.
 - A tool call usually makes 1–4 AniList requests, including season lookups such as "the new season of My Hero Academia".
@@ -203,6 +228,10 @@ bun run smoke:package   # packs the npm package, installs it in an empty directo
 ```
 
 Tests run against a fake AniList (`test/support/fake-anilist.ts`) holding `test/fixtures/media.json`, a snapshot of real AniList data for franchises that are hard to resolve by name. Refresh it with `bun run snapshot`. The fake runs every request against AniList's own GraphQL schema (`test/fixtures/anilist.graphql`, refreshed with `bun run snapshot:schema`), so a query AniList would reject fails the tests too, and other AniList servers' queries work against it as well. Fields it has no data for come back null.
+
+### Client and competitor checks
+
+Run `bun run smoke:clients` with the Codex and Claude Code CLIs installed, or `bun run benchmark` to reproduce the [native tool comparison](docs/BENCHMARKS.md). Both use simulated accounts.
 
 ### Evals
 

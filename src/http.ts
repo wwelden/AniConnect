@@ -11,6 +11,8 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Journal } from "./undo";
+import { journalStorage } from "./storage";
 import pkg from "../package.json";
 import { ANILIST_LIMITER, AniListClient, UserCache, type FetchFn, type RateLimiter } from "./anilist";
 import { Metrics } from "./metrics";
@@ -57,6 +59,7 @@ export interface HttpOptions {
   limiter?: RateLimiter;
   /** Enables the private aggregate metrics endpoint. */
   metricsToken?: string;
+  storage?: ReturnType<typeof journalStorage>;
 }
 
 interface Account {
@@ -157,7 +160,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
   function account(key: string, token: string, hash: string): { account: Account; client: AniListClient } {
     let found = accounts.get(key);
     if (!found) {
-      found = { clients: new Map(), cache: new UserCache(), user: new UserState(), lastUsed: now() };
+      found = { clients: new Map(), cache: new UserCache(), user: new UserState(new Journal(options.storage?.(key))), lastUsed: now() };
       accounts.set(key, found);
     }
     let client = found.clients.get(hash);
@@ -442,7 +445,7 @@ if (import.meta.main) {
     console.error(`AniConnect: ${(err as Error).message}`);
     process.exit(1);
   }
-  const app = await createHttpApp(config, { metricsToken: process.env.METRICS_TOKEN?.trim() });
+  const app = await createHttpApp(config, { storage: journalStorage(), metricsToken: process.env.METRICS_TOKEN?.trim() });
   setInterval(() => void app.sweep(), 10 * 60_000).unref();
   const server = Bun.serve({
     ...SERVE_OPTIONS,

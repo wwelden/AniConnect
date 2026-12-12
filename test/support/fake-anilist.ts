@@ -111,6 +111,7 @@ export interface SeedEntry {
 
 /** A list activity as AniList stores it (see FakeAniList.recordActivity). */
 export interface StoredActivity {
+  friend?: string;
   id: number;
   mediaId: number;
   /** ANIME_LIST or MANGA_LIST; ANIME_LIST when absent. */
@@ -341,6 +342,7 @@ const MEDIA_FILTERS: Record<string, (m: CatalogMedia, value: any, ctx: Context, 
   onList: (m, v, ctx) => !ctx.authed || ctx.fake.entries.has(m.id) === v,
   episodes: (m, v) => m.episodes === v,
   episodes_greater: (m, v) => (m.episodes ?? 0) > v,
+  chapters_lesser: (m, v) => m.chapters != null && m.chapters < v,
   episodes_lesser: (m, v) => m.episodes !== null && m.episodes < v,
   averageScore_greater: (m, v) => (m.averageScore ?? 0) > v,
   averageScore_lesser: (m, v) => m.averageScore !== null && m.averageScore < v,
@@ -479,12 +481,13 @@ resolveFields("Page", {
   mediaList: (page: PageValue, args, ctx) =>
     paginate(page, sortEntries([...ctx.fake.entries.values()].filter(entryFilter(args, ctx)), args.sort)),
   activities: (page: PageValue, args, ctx) => {
-    const known = new Set(["userId", "mediaId", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
+    const known = new Set(["isFollowing", "userId", "mediaId", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
     for (const [name, value] of Object.entries(args)) if (value != null && !known.has(name)) ctx.fake.unmodeled.add(`Activity(${name})`);
     // MEDIA_LIST is either kind of list update.
     const listTypes = (a: StoredActivity) => [a.type ?? "ANIME_LIST", "MEDIA_LIST"];
     const matching = ctx.fake.activities.filter(
       (a) =>
+        Boolean(a.friend) === Boolean(args.isFollowing) &&
         (args.userId == null || args.userId === VIEWER_ID) &&
         (args.mediaId == null || a.mediaId === args.mediaId) &&
         (args.type == null || listTypes(a).includes(args.type)) &&
@@ -543,7 +546,7 @@ resolveFields("Media", {
     // AniList gives at most 25 recommendations a page, whatever perPage asks (checked live).
     const page = { page: Math.max(1, args.page ?? 1), perPage: Math.min(25, Math.max(1, args.perPage ?? 25)) };
     const nodes = paginate(page, edges).map((e, i) => {
-      const target = e.id === null ? undefined : catalog.find((c) => c.id === e.id);
+      const target = e.id === null ? undefined : everything().find((c) => c.id === e.id);
       return { id: m.id * 100 + i, rating: e.rating, media: m, mediaRecommendation: target ? mediaValue(target, m.level + 1) : null };
     });
     const lastPage = Math.max(1, Math.ceil(edges.length / page.perPage));
@@ -630,7 +633,7 @@ resolveFields("ListActivity", {
     const m = everything().find((c) => c.id === a.mediaId);
     return m ? mediaValue(m, 1) : null;
   },
-  user: (_a, _args, ctx) => ctx.fake.viewer(),
+  user: (a: StoredActivity, _args, ctx) => a.friend ? { name: a.friend } : ctx.fake.viewer(),
 });
 
 (schema.getType("ActivityUnion") as any).resolveType = (value: { __typename?: string }) => value.__typename ?? "ListActivity";
