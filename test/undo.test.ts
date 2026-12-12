@@ -262,10 +262,10 @@ describe("Journal", () => {
     const journal = new Journal();
     const change = (mediaId: number) => [{ mediaId, title: { romaji: "x", english: null, native: null }, before: null, after: { status: "CURRENT" } as never }];
     journal.record("a", change(1));
-    const taken = journal.take(1);
+    const taken = journal.latest(1);
     journal.record("b", change(2));
-    journal.putBack(taken);
-    expect(journal.take(2).map((g) => g.tool)).toEqual(["b", "a"]);
+    journal.finishUndo(taken, taken);
+    expect(journal.latest(2).map((g) => g.tool)).toEqual(["b", "a"]);
   });
 
   test("keeps the newest changes only", () => {
@@ -275,6 +275,6 @@ describe("Journal", () => {
       journal.record(`t${i}`, [{ mediaId: i, title: { romaji: "x", english: null, native: null }, before: null, after: snap }]);
     }
     expect(journal.size).toBe(JOURNAL_LIMIT);
-    expect(journal.take(1)[0]!.tool).toBe(`t${JOURNAL_LIMIT + 4}`);
+    expect(journal.latest(1)[0]!.tool).toBe(`t${JOURNAL_LIMIT + 4}`);
   });
 });

@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { AniListClient } from "./anilist";
-import { createServer } from "./server";
+import { Journal } from "./undo";
+import { journalStorage } from "./storage";
+import { createServer, UserState } from "./server";
 
 const token = process.env.ANILIST_TOKEN?.trim();
 if (!token) {
@@ -11,5 +13,8 @@ if (!token) {
   process.exit(1);
 }
 
-const server = createServer(new AniListClient(token));
+const client = new AniListClient(token);
+const storage = journalStorage();
+const user = storage ? new UserState(new Journal(storage("user:" + (await client.getViewer()).id))) : undefined;
+const server = createServer(client, { user });
 await server.connect(new StdioServerTransport());

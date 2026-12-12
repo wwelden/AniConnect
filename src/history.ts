@@ -275,20 +275,21 @@ function dayLabel(ms: number, timeZone: string, withYear = true): string {
 }
 
 /** What an activity says, in plain words: "watched episodes 3-5", "completed", "added to plan to watch". */
-export function describeActivity(a: Pick<ListActivity, "status" | "progress">): string {
+export function describeActivity(a: Pick<ListActivity, "status" | "progress">, manga = false): string {
   const progress = a.progress?.replace(/\s*-\s*/, "-") ?? "";
   const status = a.status ?? "updated";
-  if (/^(re)?watched episode$/.test(status) && progress.includes("-")) return `${status}s ${progress}`;
+  if (/^(re)?(watched episode|read chapter)$/.test(status) && progress.includes("-")) return `${status}s ${progress}`;
   if (status === "plans to watch") return "added to plan to watch";
-  const at = progress ? ` at episode ${progress}` : "";
-  if (status === "paused watching") return `put on hold${at}`;
+  if (status === "plans to read") return "added to plan to read";
+  const at = progress ? ` at ${manga ? "chapter" : "episode"} ${progress}` : "";
+  if (status === "paused watching" || status === "paused reading") return `put on hold${at}`;
   if (status === "dropped") return `dropped${at}`;
   return progress ? `${status} ${progress}` : status;
 }
 
 /** An update that put a show in Plan to watch: a list import makes hundreds in minutes. */
 export function isPlanAdd(a: Pick<ListActivity, "status">): boolean {
-  return a.status === "plans to watch";
+  return a.status === "plans to watch" || a.status === "plans to read";
 }
 
 /** Plan-to-watch adds in a row that read as one line ("added 135 shows to plan to watch"). */
@@ -307,6 +308,8 @@ function timeSpan(from: string, to: string): string {
 }
 
 export interface HistoryOptions {
+  following?: boolean;
+  manga?: boolean;
   range: Range;
   now: number;
   timeZone: string;
@@ -339,9 +342,10 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
   const about = o.show ? ` for ${o.show}` : "";
   if (activities.length === 0) {
     const note = o.range.start > 0 ? (o.zoneNote ?? "") : "";
-    return `No anime list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was watched: ${INCOMPLETE}${note}`;
+    if (o.following) return `No visible updates from people you follow (${span}, ${o.timeZone}).${note}`;
+    return `No ${o.manga ? "manga" : "anime"} list activity${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was ${o.manga ? "read" : "watched"}: ${INCOMPLETE}${note}`;
   }
-  const lines = [`List activity${about}, ${span} (${o.timeZone}), newest first:`];
+  const lines = [`List activity${o.following ? " from people you follow" : ""}${about}, ${span} (${o.timeZone}), newest first:`];
   const thisYear = parts(o.now, o.timeZone).year;
   const dayOfUpdate = (a: ListActivity) => {
     const ms = a.createdAt * 1000;
@@ -363,7 +367,7 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
     let end = i;
     const joins = (prev: ListActivity, next: ListActivity | undefined) =>
       next !== undefined && isPlanAdd(next) && prev.createdAt - next.createdAt <= BULK_GAP && dayOfUpdate(next) === day;
-    while (!o.show && isPlanAdd(a) && joins(activities[end]!, activities[end + 1])) end++;
+    while (!o.following && !o.show && isPlanAdd(a) && joins(activities[end]!, activities[end + 1])) end++;
     const run = activities.slice(i, end + 1);
     if (run.length >= BULK_ADDS) {
       const titles =
@@ -372,24 +376,25 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
           : `${run.slice(0, 3).map(titleOf).join(", ")} and ${run.length - 3} more`;
       // Newest first, so the run starts at its last update.
       const when = timeSpan(timeOf(run.at(-1)!), timeOf(a));
-      lines.push(`- ${when}: added ${run.length} shows to plan to watch (${titles})`);
+      lines.push(`- ${when}: added ${run.length} ${o.manga ? "titles to plan to read" : "shows to plan to watch"} (${titles})`);
       grouped = true;
       i = end;
       continue;
     }
-    lines.push(`- ${timeOf(a)} ${titleOf(a)}: ${describeActivity(a)}`);
+    lines.push(`- ${timeOf(a)} ${o.following ? (a.user?.name ?? "Unknown user") + " · " : ""}${titleOf(a)}: ${describeActivity(a, o.manga)}`);
   }
-  if (o.truncated) {
+  if (o.truncated && o.following) lines.push("More updates available. Try a shorter range.");
+  if (o.truncated && !o.following) {
     lines.push(
-      `Showing the ${activities.length} most recent updates${grouped ? " (plan-to-watch adds in a row grouped)" : ""}; ask about a shorter range to see earlier ones, or pass finished: true for the shows finished in this range.`,
+      `Showing the ${activities.length} most recent updates${grouped ? o.manga ? " (plan-to-read adds grouped)" : " (plan-to-watch adds in a row grouped)" : ""}; ask about a shorter range to see earlier ones, or pass finished: true for the ${o.manga ? "manga" : "shows"} finished in this range.`,
     );
   }
-  lines.push(`Episodes logged in one sitting show as one range. ${INCOMPLETE}`);
+  lines.push(`${o.manga ? "Chapters" : "Episodes"} logged in one sitting show as one range. ${INCOMPLETE}`);
   return `${lines.join("\n")}${o.zoneNote ?? ""}`;
 }
 
 /** A finish "completed" or "rewatched" in the feed; other updates aren't finishes. */
-const FINISH = /^(completed|rewatched)$/;
+const FINISH = /^(completed|rewatched|reread)$/;
 
 /** The time a finish date on the list could mean, as a Range: a day, a month, or a year. */
 function dateRange(d: FuzzyDate, timeZone: string): Range | null {
@@ -444,17 +449,17 @@ export function formatFinished(list: ListItem[], activities: ListActivity[], o: 
     // Activities are newest first, so a show finished twice in the range keeps its latest.
     exact.add(a.media.id);
     const when = dayLabel(at, o.timeZone, parts(at, o.timeZone).year !== thisYear);
-    const title = `${displayTitle(a.media.title, o.language)}${a.status === "rewatched" ? " (rewatch)" : ""}`;
+    const title = `${displayTitle(a.media.title, o.language)}${a.status === "rewatched" ? " (rewatch)" : a.status === "reread" ? " (reread)" : ""}`;
     finishes.set(a.media.id, { title, when, at, fromFeed: true });
   }
   const sorted = [...finishes.values()].sort((x, y) => y.at - x.at);
   const lines =
     sorted.length === 0
       ? [
-          `No finished shows${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was finished: a show without a finish date on the list only shows up here through the feed. ${INCOMPLETE}`,
+          `No finished ${o.manga ? "manga" : "shows"}${about} found (${span}, ${o.timeZone}). That doesn't prove nothing was finished: a ${o.manga ? "title" : "show"} without a finish date on the list only shows up here through the feed. ${INCOMPLETE}`,
         ]
       : [
-          `Shows finished${about}, ${span} (${o.timeZone}), newest first:`,
+          `${o.manga ? "Manga" : "Shows"} finished${about}, ${span} (${o.timeZone}), newest first:`,
           ...sorted.map((f) => `- ${f.when}: ${f.title}`),
           "Dates are from the activity feed, or the finish date on the list when the feed has none.",
         ];
@@ -462,7 +467,7 @@ export function formatFinished(list: ListItem[], activities: ListActivity[], o: 
   if (readBack) {
     const oldest = dayLabel(activities.at(-1)!.createdAt * 1000, o.timeZone);
     lines.push(
-      `The feed was read back to ${oldest}: a show finished before that with no finish date on the list, or removed from the list since, isn't included.`,
+      `The feed was read back to ${oldest}: a ${o.manga ? "title" : "show"} finished before that with no finish date on the list, or removed from the list since, isn't included.`,
     );
   }
   const zoned = o.range.start > 0 || readBack || sorted.some((f) => f.fromFeed);

@@ -135,12 +135,12 @@ type Recommended = NonNullable<Recommendation["mediaRecommendation"]>;
 const SEASON_LINKS = new Set(["SEQUEL", "PREQUEL"]);
 const SOURCE_LINKS = new Set(["ADAPTATION", "SOURCE"]);
 
-function sourceIds(m: Pick<Media, "relations">): number[] {
-  return (m.relations?.edges ?? []).filter((e) => SOURCE_LINKS.has(e.relationType) && e.node.type !== "ANIME").map((e) => e.node.id);
+function sourceIds(m: Pick<Media, "relations" | "type">): number[] {
+  return (m.relations?.edges ?? []).filter((e) => SOURCE_LINKS.has(e.relationType) && e.node.type !== (m.type ?? "ANIME")).map((e) => e.node.id);
 }
 
 /** Whether a show links to one of `ids` by anything but a crossover (CHARACTER, OTHER): a season, spin-off or shared source. */
-function linksInto(m: Pick<Media, "relations">, ids: Set<number>): boolean {
+function linksInto(m: Pick<Media, "relations" | "type">, ids: Set<number>): boolean {
   return (m.relations?.edges ?? []).some((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER" && ids.has(e.node.id));
 }
 
@@ -167,7 +167,7 @@ export interface PickedRecommendations {
  * several seasons of one recommended franchise fold into the earliest, most voted first.
  */
 export function pickRecommendations(
-  source: { id: number; relatedIds: number[] },
+  source: { id: number; relatedIds: number[]; type?: string },
   recommendations: Recommendation[],
   showAdult: boolean,
   matches: (m: Recommended) => boolean,
@@ -177,7 +177,7 @@ export function pickRecommendations(
       // Net-downvoted or unvoted ones aren't recommendations anyone stands behind.
       (r.rating ?? 0) > 0 &&
       Boolean(r.mediaRecommendation) &&
-      (r.mediaRecommendation!.type ?? "ANIME") === "ANIME" &&
+      (r.mediaRecommendation!.type ?? "ANIME") === (source.type ?? "ANIME") &&
       (showAdult || !r.mediaRecommendation!.isAdult),
   );
   const related = new Set(source.relatedIds);

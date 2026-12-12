@@ -1,14 +1,16 @@
 # MCP client compatibility
 
-These results distinguish an actual client connection from configuration instructions. Local checks on 2026-12-11 used a test token and a fake AniList for all list operations.
+These results distinguish an actual client connection from configuration instructions. Local checks on 2026-12-11 and 2026-12-12 used a test token and a fake AniList for all list operations.
 
 | Client | Transport | Verified | Still to verify |
 |---|---|---|---|
-| Codex CLI 0.177.1 | stdio, Bun source and Node bundle | App server discovered all 13 tools in both. With the bundle it searched for Frieren, advanced Dandadan from 7 to 8 and restored 7 with undo | Hosted sign-in and dialogs |
-| Claude Code 2.1.346 | Hosted HTTP and stdio | The hosted connector reported “Needs authentication” as expected. Local configuration was accepted. The CLI skipped its connection check in the untrusted test folder. Earlier model evals used the source server. | Complete hosted sign-in and check the installed package in a trusted workspace |
+| Codex CLI 0.177.1 and 0.177.3 | stdio, Bun source and Node bundle | App server discovered all 13 tools in both. Version 0.177.3 verified manga search, stats, progress and undo from source. With the bundle 0.177.1 searched for Frieren, advanced Dandadan from 7 to 8 and restored 7 with undo | Hosted sign-in and dialogs |
+| Claude Code 2.1.346 | Hosted HTTP and stdio | The hosted connector reported “Needs authentication” as expected. A clean local profile confirmed the stdio connection via `claude mcp list`. Earlier model evals used the source server. | Complete hosted sign-in and check the installed package in a trusted workspace |
 | Claude.ai | Hosted HTTP | Previously used as a connector, recorded in [R7.2](REQUIREMENTS.md#r7-distribution) | Repeat the checklist on the release candidate and mobile |
 | MCP TypeScript SDK | Hosted HTTP and stdio | Automated HTTP OAuth, session isolation, reads and writes. Installed Node package discovery and search, Bun discovery. | Live AniList round trip |
 | ChatGPT, Cursor, VS Code | Hosted HTTP | Setup instructions only | Client sign-in, discovery and supported operations |
+
+Run `bun run smoke:clients` for the local Codex and Claude Code checks with temporary profiles and a simulated account. The script sends no model prompts.
 
 ## Repeatable client check
 
