@@ -370,10 +370,16 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
     while (!o.following && !o.show && isPlanAdd(a) && joins(activities[end]!, activities[end + 1])) end++;
     const run = activities.slice(i, end + 1);
     if (run.length >= BULK_ADDS) {
-      const titles =
-        run.length <= BULK_ALL_TITLES
-          ? run.map(titleOf).join(", ")
-          : `${run.slice(0, 3).map(titleOf).join(", ")} and ${run.length - 3} more`;
+      const named = run.length <= BULK_ALL_TITLES ? run : run.slice(0, 3);
+      // Two entries named alike (a light novel and its manga) say which is which.
+      const counts = new Map<string, number>();
+      for (const t of named.map(titleOf)) counts.set(t, (counts.get(t) ?? 0) + 1);
+      const label = (r: ListActivity) => {
+        const t = titleOf(r);
+        return counts.get(t)! > 1 && r.media?.format ? `${t} (${r.media.format})` : t;
+      };
+      const shown = named.map(label).join(", ");
+      const titles = run.length <= BULK_ALL_TITLES ? shown : `${shown} and ${run.length - 3} more`;
       // Newest first, so the run starts at its last update.
       const when = timeSpan(timeOf(run.at(-1)!), timeOf(a));
       lines.push(`- ${when}: added ${run.length} ${o.manga ? "titles to plan to read" : "shows to plan to watch"} (${titles})`);

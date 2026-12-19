@@ -364,9 +364,45 @@ interface TargetOptions {
 const MANGA_CHECK = new Set<Intent>(["progress", "status", "rate", "remove"]);
 
 /** The manga on the user's manga list a name can mean, if any. */
-async function onMangaList(client: AniListClient, query: string, language: TitleLanguage): Promise<Media[]> {
-  const r = await resolveAnime(query, "remove", clientSource(client, {}, "MANGA"), language);
+async function onMangaList(
+  client: AniListClient,
+  query: string,
+  language: TitleLanguage,
+  source: AnimeSource = clientSource(client, {}, "MANGA"),
+): Promise<Media[]> {
+  const r = await resolveAnime(query, "remove", source, language);
   return r.kind === "match" ? [r.media] : r.kind === "ambiguous" ? r.candidates : [];
+}
+
+/** Progress past a show's last episode (a manga's last chapter), refused for `media`. */
+class PastLast extends Error {
+  constructor(
+    message: string,
+    readonly media: Media,
+  ) {
+    super(message);
+  }
+}
+
+/** The PastLast an error is or wraps, if any. */
+function pastLast(err: unknown): PastLast | undefined {
+  if (err instanceof PastLast) return err;
+  return err instanceof Error && err.cause instanceof PastLast ? err.cause : undefined;
+}
+
+/**
+ * For a name with no type, refused for going past an anime's last episode: the manga of that name
+ * on the user's manga list, which the user may have meant ("" when none is, or the lookup fails,
+ * since the refusal stands either way).
+ */
+async function mangaHint(client: AniListClient, query: string, err: PastLast, language: TitleLanguage, source?: AnimeSource) {
+  if (typeOf(err.media) !== "ANIME") return "";
+  const manga = (await onMangaList(client, query, language, source).catch(() => [])).filter((m) => m.mediaListEntry);
+  if (!manga.length) return "";
+  const shown = manga
+    .map((m) => `${displayTitle(m.title, language)} [${m.id}] (${statusLabel(m.mediaListEntry!.status, m)}, ${unit(m, 1)} ${m.mediaListEntry!.progress ?? 0})`)
+    .join("; ");
+  return ` "${query}" is also on your manga list: ${shown}. If the user meant the manga, call again with type "manga".`;
 }
 
 /**
@@ -1338,7 +1374,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   const checkEpisodes = (media: Media, progress: number | undefined, language: TitleLanguage) => {
     const last = total(media);
     if (progress === undefined || last == null || progress <= last) return;
-    throw new Error(`${displayTitle(media.title, language)} has ${last} ${unit(media, last)}, so ${progress} is past the last one.`);
+    throw new PastLast(`${displayTitle(media.title, language)} has ${last} ${unit(media, last)}, so ${progress} is past the last one.`, media);
   };
 
   /**
@@ -1515,7 +1551,15 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   ) => {
     const readAt = user.saves;
     const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(input, "progress", { type })]);
-    return onTurn(resolved, readAt, (media) => saveProgress(tool, viewer, resolved, media, next, volumes));
+    try {
+      return await onTurn(resolved, readAt, (media) => saveProgress(tool, viewer, resolved, media, next, volumes));
+    } catch (err) {
+      // An untyped name past a completed anime's end may mean the manga the user is reading.
+      const past = pastLast(err);
+      if (!past || type || typeof input !== "string" || ANILIST_LINK.test(input.trim())) throw err;
+      const hint = await mangaHint(client, input, past, viewer.titleLanguage);
+      throw hint ? new Error(`${(err as Error).message}${hint}`) : err;
+    }
   };
 
   /**
@@ -1579,7 +1623,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       }
     } catch (err) {
       // Said with the show it matched, so the assistant can tell when it isn't the one meant.
-      throw new Error(`Nothing was changed. ${note}${(err as Error).message.replace(/^Nothing was changed\. /, "")}`);
+      throw new Error(`Nothing was changed. ${note}${(err as Error).message.replace(/^Nothing was changed\. /, "")}`, { cause: err });
     }
     finishFromStart(viewer, plan, plan.startedAt ?? entry?.startedAt);
     const saved = await client.saveEntry({ mediaId: media.id, ...plan });
@@ -1876,9 +1920,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       const results = await Promise.all(
         updates.map(async (u): Promise<ItemResult> => {
           const label = typeof u.anime === "number" ? `ID ${u.anime}` : `"${u.anime}"`;
+          const name = u.anime;
+          let kind: MediaType | undefined;
           try {
             // A name that says manga ("chainsaw man manga") is looked up on the manga side too.
-            const kind = namedType(u.type, u) ?? typeInName(u.anime);
+            kind = namedType(u.type, u) ?? typeInName(u.anime);
             // A manga's chapters count as its episodes do from here on.
             if (u.chapters !== undefined) u = { ...u, episodes: u.chapters };
             if (u.episodes !== undefined && u.watched !== undefined) {
@@ -1930,7 +1976,13 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               read,
             );
           } catch (err) {
-            const message = (err as Error).message.replace(/^Nothing was changed\. /, "");
+            const past = pastLast(err);
+            // As with set_progress: an untyped name past a completed anime's end may mean the manga.
+            const hint =
+              past && !kind && typeof name === "string"
+                ? await mangaHint(client, name, past, viewer.titleLanguage, sources.MANGA)
+                : "";
+            const message = (err as Error).message.replace(/^Nothing was changed\. /, "") + hint;
             // A write AniList may have saved before failing isn't known to be unchanged.
             return { line: `${/may or may not have been saved/.test(message) ? "Not confirmed" : "Not changed"}: ${label}: ${message}` };
           }

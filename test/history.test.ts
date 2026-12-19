@@ -376,6 +376,29 @@ describe("watch_history tool", () => {
     expect(r.text).toMatch(/- 9:00 AM [^\n]+: added to plan to watch\n/);
   });
 
+  test("two entries with the same title in a grouped run say which format each is", async () => {
+    const [first, ...rest] = catalog.slice(0, 4);
+    // A second entry sharing the first's title, as a light novel and its manga do.
+    const twin = { ...first!, id: 990001, format: first!.format === "MOVIE" ? "TV" : "MOVIE" } as typeof first & {};
+    catalog.push(twin);
+    try {
+      fake.seedActivity(
+        [first!, twin, ...rest].map((m, i) => ({ anime: m.id, status: "plans to watch", at: `2026-11-17T09:0${i}:00Z` })),
+      );
+      const r = await call("watch_history", { period: "today", timeZone: "UTC" });
+      const title = r.text.match(/added 5 shows to plan to watch \(([^\n]+)\)\n/)?.[1];
+      expect(title).toBeDefined();
+      // Newest first: the other three, then the twin, then the first.
+      const shown = title!.split(", ");
+      const name = shown.at(-1)!.replace(/ \([A-Z_]+\)$/, "");
+      expect(shown.slice(-2)).toEqual([`${name} (${twin.format})`, `${name} (${first!.format})`]);
+      // Titles no other entry in the run shares stay as they are.
+      expect(shown.slice(0, 3).every((t) => !t.includes("("))).toBe(true);
+    } finally {
+      catalog.splice(catalog.indexOf(twin), 1);
+    }
+  });
+
   test("one show's history keeps each plan-to-watch update", async () => {
     fake.seedActivity(
       Array.from({ length: 5 }, (_, i) => ({ anime: "Sousou no Frieren", status: "plans to watch", at: `2026-11-17T09:0${i}:00Z` })),
