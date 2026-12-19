@@ -211,6 +211,14 @@ describe("a name with no type", () => {
       );
     });
 
+    test("episodes with no type still name the manga: the user may have given chapters as episodes", async () => {
+      const r = await call("set_progress", { anime: "chainsaw man", episodes: 74 });
+      expect(r.text).toContain("so 74 is past the last one.");
+      expect(r.text).toContain(`also on your manga list: Chainsaw Man [${CSM_MANGA}] (Reading, chapter 70)`);
+      const batch = await call("update_shows", { updates: [{ anime: "chainsaw man", episodes: 74 }] });
+      expect(batch.text).toContain(`also on your manga list: Chainsaw Man [${CSM_MANGA}]`);
+    });
+
     test("with type anime, the refusal leaves the manga out", async () => {
       const r = await call("mark_episodes_watched", { anime: "chainsaw man", type: "anime" });
       expect(r.text).toContain("past the last one");

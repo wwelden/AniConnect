@@ -371,12 +371,17 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
     const run = activities.slice(i, end + 1);
     if (run.length >= BULK_ADDS) {
       const named = run.length <= BULK_ALL_TITLES ? run : run.slice(0, 3);
-      // Two entries named alike (a light novel and its manga) say which is which.
-      const counts = new Map<string, number>();
-      for (const t of named.map(titleOf)) counts.set(t, (counts.get(t) ?? 0) + 1);
+      // Entries named alike say which is which: by format (a light novel and its manga), or by
+      // ID when their formats match too (the two Hunter x Hunter series).
+      const alike = new Map<string, ListActivity[]>();
+      for (const r of named) alike.set(titleOf(r), [...(alike.get(titleOf(r)) ?? []), r]);
       const label = (r: ListActivity) => {
         const t = titleOf(r);
-        return counts.get(t)! > 1 && r.media?.format ? `${t} (${r.media.format})` : t;
+        const same = alike.get(t)!;
+        if (same.length < 2) return t;
+        const formats = same.map((x) => x.media?.format);
+        const byFormat = r.media?.format && formats.filter((f) => f === r.media!.format).length === 1;
+        return byFormat ? `${t} (${r.media!.format})` : r.media ? `${t} [${r.media.id}]` : t;
       };
       const shown = named.map(label).join(", ");
       const titles = run.length <= BULK_ALL_TITLES ? shown : `${shown} and ${run.length - 3} more`;

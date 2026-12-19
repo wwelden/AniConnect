@@ -399,6 +399,23 @@ describe("watch_history tool", () => {
     }
   });
 
+  test("same-titled entries of one format say their IDs instead", async () => {
+    const [first, ...rest] = catalog.slice(0, 4);
+    const twin = { ...first!, id: 990002 } as typeof first & {};
+    catalog.push(twin);
+    try {
+      fake.seedActivity(
+        [first!, twin, ...rest].map((m, i) => ({ anime: m.id, status: "plans to watch", at: `2026-11-17T09:0${i}:00Z` })),
+      );
+      const r = await call("watch_history", { period: "today", timeZone: "UTC" });
+      const shown = r.text.match(/added 5 shows to plan to watch \(([^\n]+)\)\n/)![1]!.split(", ");
+      const name = shown.at(-1)!.replace(/ \[\d+\]$/, "");
+      expect(shown.slice(-2)).toEqual([`${name} [${twin.id}]`, `${name} [${first!.id}]`]);
+    } finally {
+      catalog.splice(catalog.indexOf(twin), 1);
+    }
+  });
+
   test("one show's history keeps each plan-to-watch update", async () => {
     fake.seedActivity(
       Array.from({ length: 5 }, (_, i) => ({ anime: "Sousou no Frieren", status: "plans to watch", at: `2026-11-17T09:0${i}:00Z` })),

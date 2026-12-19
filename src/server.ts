@@ -1548,15 +1548,18 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     type: MediaType | undefined,
     next: ProgressStep | undefined,
     volumes?: number,
+    /** The call passed `type` itself, rather than it being worked out from the units. */
+    typed = type !== undefined,
   ) => {
     const readAt = user.saves;
     const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(input, "progress", { type })]);
     try {
       return await onTurn(resolved, readAt, (media) => saveProgress(tool, viewer, resolved, media, next, volumes));
     } catch (err) {
-      // An untyped name past a completed anime's end may mean the manga the user is reading.
+      // A name with no type, past an anime's end, may mean the manga the user is reading, even
+      // with episodes given: chapters are easily passed as episodes.
       const past = pastLast(err);
-      if (!past || type || typeof input !== "string" || ANILIST_LINK.test(input.trim())) throw err;
+      if (!past || typed || typeof input !== "string" || ANILIST_LINK.test(input.trim())) throw err;
       const hint = await mangaHint(client, input, past, viewer.titleLanguage);
       throw hint ? new Error(`${(err as Error).message}${hint}`) : err;
     }
@@ -1693,7 +1696,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       }
       const next: ProgressStep | undefined =
         count === undefined ? undefined : (current, media, language) => (count === "latest" ? caughtUp(media, current, language) : count);
-      return applyProgress("set_progress", anime, timeZone, kind, next, volumes);
+      return applyProgress("set_progress", anime, timeZone, kind, next, volumes, type !== undefined);
     }),
   );
 
@@ -1921,10 +1924,10 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         updates.map(async (u): Promise<ItemResult> => {
           const label = typeof u.anime === "number" ? `ID ${u.anime}` : `"${u.anime}"`;
           const name = u.anime;
-          let kind: MediaType | undefined;
+          const typed = u.type !== undefined;
           try {
             // A name that says manga ("chainsaw man manga") is looked up on the manga side too.
-            kind = namedType(u.type, u) ?? typeInName(u.anime);
+            const kind = namedType(u.type, u) ?? typeInName(u.anime);
             // A manga's chapters count as its episodes do from here on.
             if (u.chapters !== undefined) u = { ...u, episodes: u.chapters };
             if (u.episodes !== undefined && u.watched !== undefined) {
@@ -1977,9 +1980,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             );
           } catch (err) {
             const past = pastLast(err);
-            // As with set_progress: an untyped name past a completed anime's end may mean the manga.
+            // As with set_progress: a name with no type, past an anime's end, may mean the manga.
             const hint =
-              past && !kind && typeof name === "string"
+              past && !typed && typeof name === "string"
                 ? await mangaHint(client, name, past, viewer.titleLanguage, sources.MANGA)
                 : "";
             const message = (err as Error).message.replace(/^Nothing was changed\. /, "") + hint;
