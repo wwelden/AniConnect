@@ -328,7 +328,8 @@ async function pick(
  * taken from the (possibly cached) list; `loose` when its title matched the name only allowing
  * for a typo, so it may not be the show the user meant.
  */
-type Found = { media: Media; note: string; fresh?: boolean; loose?: boolean };
+/** `byId`: found by its AniList ID (a number, a link or a digit string), not by name. */
+type Found = { media: Media; note: string; fresh?: boolean; loose?: boolean; byId?: boolean };
 
 /**
  * Whether a show's titles match a name only allowing for a typo, by every reading of the name.
@@ -395,14 +396,23 @@ function pastLast(err: unknown): PastLast | undefined {
  * on the user's manga list, which the user may have meant ("" when none is, or the lookup fails,
  * since the refusal stands either way).
  */
-async function mangaHint(client: AniListClient, query: string, err: PastLast, language: TitleLanguage, source?: AnimeSource) {
+async function mangaHint(
+  client: AniListClient,
+  query: string,
+  err: PastLast,
+  language: TitleLanguage,
+  /** The call gave `episodes`, which a manga call refuses: the retry needs them as chapters. */
+  episodes: boolean,
+  source?: AnimeSource,
+) {
   if (typeOf(err.media) !== "ANIME") return "";
   const manga = (await onMangaList(client, query, language, source).catch(() => [])).filter((m) => m.mediaListEntry);
   if (!manga.length) return "";
   const shown = manga
     .map((m) => `${displayTitle(m.title, language)} [${m.id}] (${statusLabel(m.mediaListEntry!.status, m)}, ${unit(m, 1)} ${m.mediaListEntry!.progress ?? 0})`)
     .join("; ");
-  return ` "${query}" is also on your manga list: ${shown}. If the user meant the manga, call again with type "manga".`;
+  const units = episodes ? " and the count as chapters rather than episodes" : "";
+  return ` "${query}" is also on your manga list: ${shown}. If the user meant the manga, call again with type "manga"${units}.`;
 }
 
 /**
@@ -432,7 +442,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
     } catch (err) {
       throw new Error(`${prefix}${(err as Error).message}`);
     }
-    return { media, note: "", fresh: true };
+    return { media, note: "", fresh: true, byId: true };
   };
   if (typeof input === "number") return byId(input);
   const link = ANILIST_LINK.exec(input.trim());
@@ -1550,6 +1560,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     volumes?: number,
     /** The call passed `type` itself, rather than it being worked out from the units. */
     typed = type !== undefined,
+    /** The call counted in `episodes` (set_progress), which a retry as a manga must give as chapters. */
+    episodes = false,
   ) => {
     const readAt = user.saves;
     const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(input, "progress", { type })]);
@@ -1559,8 +1571,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       // A name with no type, past an anime's end, may mean the manga the user is reading, even
       // with episodes given: chapters are easily passed as episodes.
       const past = pastLast(err);
-      if (!past || typed || typeof input !== "string" || ANILIST_LINK.test(input.trim())) throw err;
-      const hint = await mangaHint(client, input, past, viewer.titleLanguage);
+      if (!past || typed || resolved.byId || typeof input !== "string") throw err;
+      const hint = await mangaHint(client, input, past, viewer.titleLanguage, episodes);
       throw hint ? new Error(`${(err as Error).message}${hint}`) : err;
     }
   };
@@ -1696,7 +1708,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       }
       const next: ProgressStep | undefined =
         count === undefined ? undefined : (current, media, language) => (count === "latest" ? caughtUp(media, current, language) : count);
-      return applyProgress("set_progress", anime, timeZone, kind, next, volumes, type !== undefined);
+      return applyProgress("set_progress", anime, timeZone, kind, next, volumes, type !== undefined, episodes !== undefined);
     }),
   );
 
@@ -1925,6 +1937,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           const label = typeof u.anime === "number" ? `ID ${u.anime}` : `"${u.anime}"`;
           const name = u.anime;
           const typed = u.type !== undefined;
+          // Before chapters are folded into episodes below.
+          const gaveEpisodes = u.episodes !== undefined;
+          let foundById = typeof name !== "string";
           try {
             // A name that says manga ("chainsaw man manga") is looked up on the manga side too.
             const kind = namedType(u.type, u) ?? typeInName(u.anime);
@@ -1959,6 +1974,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             const resolved: Found = known
               ? { media: known, note: "", fresh: true }
               : await target(client, u.anime, intent, { metrics, source: sources[kind ?? "ANIME"], changes: false, ask: askUser, type: kind });
+            foundById ||= Boolean(resolved.byId);
             const kept = (media: Media) => ({
               line: `${resolved.note}Already on your list, unchanged: ${describeEntry(media, media.mediaListEntry, viewer)}`,
               kept: true,
@@ -1982,8 +1998,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             const past = pastLast(err);
             // As with set_progress: a name with no type, past an anime's end, may mean the manga.
             const hint =
-              past && !typed && typeof name === "string"
-                ? await mangaHint(client, name, past, viewer.titleLanguage, sources.MANGA)
+              past && !typed && !foundById && typeof name === "string"
+                ? await mangaHint(client, name, past, viewer.titleLanguage, gaveEpisodes, sources.MANGA)
                 : "";
             const message = (err as Error).message.replace(/^Nothing was changed\. /, "") + hint;
             // A write AniList may have saved before failing isn't known to be unchanged.
