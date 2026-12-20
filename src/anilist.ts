@@ -235,7 +235,7 @@ export interface ListActivity {
   progress: string | null;
   /** Unix seconds. */
   createdAt: number;
-  media: { id: number; title: MediaTitle; isAdult?: boolean | null } | null;
+  media: { id: number; title: MediaTitle; isAdult?: boolean | null; format?: string | null } | null;
 }
 
 export interface Viewer {
@@ -1234,7 +1234,7 @@ export class AniListClient {
             ... on ListActivity {
               id status progress createdAt
               ${options.following ? "user { name }" : ""}
-              media { id isAdult title { romaji english native } }
+              media { id isAdult format title { romaji english native } }
             }
           }
         }

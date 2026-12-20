@@ -370,10 +370,21 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
     while (!o.following && !o.show && isPlanAdd(a) && joins(activities[end]!, activities[end + 1])) end++;
     const run = activities.slice(i, end + 1);
     if (run.length >= BULK_ADDS) {
-      const titles =
-        run.length <= BULK_ALL_TITLES
-          ? run.map(titleOf).join(", ")
-          : `${run.slice(0, 3).map(titleOf).join(", ")} and ${run.length - 3} more`;
+      const named = run.length <= BULK_ALL_TITLES ? run : run.slice(0, 3);
+      // Entries named alike say which is which: by format (a light novel and its manga), or by
+      // ID when their formats match too (the two Hunter x Hunter series).
+      const alike = new Map<string, ListActivity[]>();
+      for (const r of named) alike.set(titleOf(r), [...(alike.get(titleOf(r)) ?? []), r]);
+      const label = (r: ListActivity) => {
+        const t = titleOf(r);
+        const same = alike.get(t)!;
+        if (same.length < 2) return t;
+        const formats = same.map((x) => x.media?.format);
+        const byFormat = r.media?.format && formats.filter((f) => f === r.media!.format).length === 1;
+        return byFormat ? `${t} (${r.media!.format})` : r.media ? `${t} [${r.media.id}]` : t;
+      };
+      const shown = named.map(label).join(", ");
+      const titles = run.length <= BULK_ALL_TITLES ? shown : `${shown} and ${run.length - 3} more`;
       // Newest first, so the run starts at its last update.
       const when = timeSpan(timeOf(run.at(-1)!), timeOf(a));
       lines.push(`- ${when}: added ${run.length} ${o.manga ? "titles to plan to read" : "shows to plan to watch"} (${titles})`);

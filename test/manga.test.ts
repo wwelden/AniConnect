@@ -191,6 +191,86 @@ describe("a name with no type", () => {
     expect(fake.entries.get(VAGABOND)!.status).toBe("CURRENT");
   });
 
+  describe("past a completed anime's last episode", () => {
+    // The Chainsaw Man anime and its movie are completed; the manga is being read at chapter 70.
+    beforeEach(() => void fake.seed([{ anime: CSM_ANIME, status: "COMPLETED" }, { anime: "Chainsaw Man: Reze-hen", status: "COMPLETED" }]));
+
+    test("the refusal names the manga on the list too", async () => {
+      const r = await call("mark_episodes_watched", { anime: "chainsaw man" });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("Chainsaw Man has 12 episodes, so 13 is past the last one.");
+      expect(r.text).toContain(`also on your manga list: Chainsaw Man [${CSM_MANGA}] (Reading, chapter 70)`);
+      expect(r.text).toContain('call again with type "manga"');
+      expect(fake.entries.get(CSM_MANGA)!.progress).toBe(70);
+    });
+
+    test("the same refusal in update_shows names the manga too", async () => {
+      const r = await call("update_shows", { updates: [{ anime: "chainsaw man", watched: 1 }] });
+      expect(r.text).toMatch(
+        new RegExp(`Not changed: "chainsaw man": [^\\n]*past the last one\\.[^\\n]*also on your manga list: Chainsaw Man \\[${CSM_MANGA}\\] \\(Reading, chapter 70\\)`),
+      );
+    });
+
+    test("episodes with no type still name the manga, and say to give the count as chapters", async () => {
+      const r = await call("set_progress", { anime: "chainsaw man", episodes: 74 });
+      expect(r.text).toContain("so 74 is past the last one.");
+      expect(r.text).toContain(`also on your manga list: Chainsaw Man [${CSM_MANGA}] (Reading, chapter 70)`);
+      expect(r.text).toContain('call again with type "manga" and the count as chapters rather than episodes.');
+      // Following the hint saves on the first try.
+      const retry = await call("set_progress", { anime: "chainsaw man", type: "manga", chapters: 74 });
+      expect(retry.isError).toBe(false);
+      expect(fake.entries.get(CSM_MANGA)!.progress).toBe(74);
+      const batch = await call("update_shows", { updates: [{ anime: "chainsaw man", episodes: 99 }] });
+      expect(batch.text).toContain(`also on your manga list: Chainsaw Man [${CSM_MANGA}]`);
+      expect(batch.text).toContain("the count as chapters rather than episodes.");
+    });
+
+    test("a count of episodes watched carries over to a manga as it is, so the hint names only the type", async () => {
+      const r = await call("mark_episodes_watched", { anime: "chainsaw man" });
+      expect(r.text).toContain('call again with type "manga".');
+      expect(r.text).not.toContain("as chapters");
+    });
+
+    test("an ID, a link or a digit-string ID skips the manga lookup", async () => {
+      const mangaRequests = () => fake.calls.filter((c) => c.variables.type === "MANGA").length;
+      for (const anime of [CSM_ANIME, String(CSM_ANIME), `https://anilist.co/anime/${CSM_ANIME}/Chainsaw-Man`]) {
+        const before = mangaRequests();
+        const r = await call("mark_episodes_watched", { anime });
+        expect(r.text).toContain("past the last one.");
+        expect(r.text).not.toContain("manga list");
+        const batch = await call("update_shows", { updates: [{ anime, watched: 1 }] });
+        expect(batch.text).toContain("past the last one.");
+        expect(batch.text).not.toContain("manga list");
+        expect(mangaRequests()).toBe(before);
+      }
+    });
+
+    test("when the manga lookup fails, the refusal stands as it was", async () => {
+      // A server whose manga requests fail, and only those.
+      const failing: typeof fake.fetch = async (url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (body.variables?.type === "MANGA") return new Response(JSON.stringify({ errors: [{ message: "boom", status: 400 }] }), { status: 400 });
+        return fake.fetch(url, init);
+      };
+      const server = createServer(new AniListClient("test-token", failing), { now: () => NOW });
+      const [ct, st] = InMemoryTransport.createLinkedPair();
+      const other = new Client({ name: "test", version: "0" });
+      await Promise.all([server.connect(st), other.connect(ct)]);
+      const r = (await other.callTool({ name: "mark_episodes_watched", arguments: { anime: "chainsaw man" } })) as {
+        content: { text: string }[];
+        isError?: boolean;
+      };
+      expect(r.isError).toBe(true);
+      expect(r.content[0]!.text).toBe('Nothing was changed. Matched "chainsaw man" to Chainsaw Man: you\'ve completed it.\nChainsaw Man has 12 episodes, so 13 is past the last one.');
+    });
+
+    test("with type anime, the refusal leaves the manga out", async () => {
+      const r = await call("mark_episodes_watched", { anime: "chainsaw man", type: "anime" });
+      expect(r.text).toContain("past the last one");
+      expect(r.text).not.toContain("manga list");
+    });
+  });
+
   test("adding still means the anime", async () => {
     const r = await call("add_to_list", { anime: "chainsaw man" });
     expect(r.text).toContain("[127230] Chainsaw Man (TV, 2022): Plan to watch");
