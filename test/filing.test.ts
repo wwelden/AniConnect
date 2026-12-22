@@ -350,7 +350,7 @@ describe("an entry AniList won't say is private or not", () => {
     await call("remove_from_list", { anime: FRIEREN });
     await call("remove_from_list", { anime: FRIEREN, confirmed: true });
     expect(fake.entries.has(FRIEREN)).toBe(false);
-    expect((await call("undo")).text).toContain("so it was put back as private");
+    expect((await call("undo")).text).toContain("so it was asked to make it private");
     expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
   });
 
@@ -365,7 +365,60 @@ describe("an entry AniList won't say is private or not", () => {
   });
 });
 
+test("a rewatch count with every episode is of the one watched", async () => {
+  const { fake, update } = await setup();
+  fake.seed([{ anime: "Dandadan", status: "COMPLETED" }, { anime: "Dandadan 2nd Season", status: "PLANNING" }]);
+  for (const more of [{ episodes: 12 }, { episodes: 12, status: "COMPLETED" }]) {
+    await update({ anime: "dandadan", rewatches: 2, ...more });
+    expect(fake.entries.get(findMedia("Dandadan").id)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2 });
+    expect(fake.entries.get(findMedia("Dandadan 2nd Season").id)).toMatchObject({ status: "PLANNING" });
+  }
+});
+
+test("a rewatch count of 0 doesn't move finishing the season being watched to one finished before", async () => {
+  const { fake, update } = await setup();
+  fake.seed([{ anime: "Dandadan", status: "COMPLETED" }, { anime: "Dandadan 2nd Season", status: "CURRENT", progress: 11 }]);
+  await update({ anime: "dandadan", status: "COMPLETED", rewatches: 0 });
+  expect(fake.entries.get(findMedia("Dandadan 2nd Season").id)).toMatchObject({ status: "COMPLETED" });
+});
+
+test("undo leaves who can see an entry alone when the change did", async () => {
+  const { fake } = await setup();
+  const real = fake.fetch;
+  let silent = false;
+  fake.fetch = async (url, init) => {
+    const res = await real(url, init);
+    return silent ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
+  };
+  const { call } = await connect(fake);
+  await call("rate_anime", { anime: FRIEREN, score: 8 });
+  // Made private on anilist.co since, and AniList doesn't say so.
+  fake.entries.get(FRIEREN)!.private = true;
+  silent = true;
+  expect((await call("undo")).text).toContain("Restored");
+  expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
+});
+
 describe("undo says what AniList didn't put back", () => {
+  test("a removed entry it couldn't tell about, when AniList makes it public", async () => {
+    const { fake } = await setup();
+    const real = fake.fetch;
+    let silent = true;
+    fake.fetch = async (url, init) => {
+      const res = await real(url, init);
+      return silent ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
+    };
+    const { call } = await connect(fake);
+    await call("remove_from_list", { anime: FRIEREN });
+    await call("remove_from_list", { anime: FRIEREN, confirmed: true });
+    silent = false;
+    const save = fake.save.bind(fake);
+    fake.save = (args) => save({ ...args, private: undefined });
+    const r = await call("undo");
+    expect(r.text).toContain("AniList didn't make it private again: other people can see it");
+    expect(r.text).not.toContain("put back as private");
+  });
+
   test("who can see it", async () => {
     for (const [hidden, said] of [[true, "didn't make it private again"], [false, "didn't make it visible again"]] as const) {
       const { fake, call, update } = await setup();

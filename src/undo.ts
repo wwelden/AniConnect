@@ -271,6 +271,10 @@ async function undoEntry(
     current.set(change.mediaId, null);
     return `${title}: removed from your list again.`;
   }
+  // Never made public on a guess: one AniList won't tell about now is left as it is, unless the
+  // change was to that, and one made anew is hidden when it isn't known what it was.
+  const untouched = now?.private === null && before.private === change.after?.private;
+  const visibility = !now ? (before.private ?? true) : untouched ? undefined : (before.private ?? undefined);
   const saved = await client.saveEntry({
     mediaId: change.mediaId,
     status: before.status,
@@ -282,27 +286,24 @@ async function undoEntry(
     completedAt: before.completedAt,
     repeat: before.repeat,
     notes: before.notes ?? "",
-    // Not known: left as it is, or hidden when it has to be made anew, never made public on a guess.
-    private: before.private ?? (now ? undefined : true),
+    private: visibility,
     hiddenFromStatusLists: before.hiddenFromStatusLists,
     customLists: before.customLists,
   });
   current.set(change.mediaId, saved);
-  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}${notRestored(before, saved, Boolean(now))}`;
+  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}${notRestored(before, saved, visibility)}`;
 }
 
 /** What AniList's answer says didn't come back: who can see the entry, and its custom lists. */
-function notRestored(before: Snapshot, saved: ListEntry, kept: boolean): string {
+function notRestored(before: Snapshot, saved: ListEntry, asked: boolean | undefined): string {
   const problems: string[] = [];
-  if (before.private === null) {
-    problems.push(
-      kept
-        ? "AniList didn't say who could see it before, so that was left as it is now: check it on anilist.co"
-        : "AniList didn't say who could see it before, so it was put back as private: check it on anilist.co",
-    );
-  } else if (saved.private == null) problems.push("AniList didn't say who can see it now: check it on anilist.co");
-  else if (saved.private !== before.private) {
-    problems.push(before.private ? "AniList didn't make it private again: other people can see it" : "AniList didn't make it visible again: it's still private");
+  if (asked === undefined) {
+    if (before.private === null) problems.push("AniList didn't say who could see it before, so that was left as it is now: check it on anilist.co");
+  } else if (saved.private == null) problems.push(`AniList didn't say who can see it now${before.private === null ? ", nor before, so it was asked to make it private" : ""}: check it on anilist.co`);
+  else if (saved.private === asked) {
+    if (before.private === null) problems.push("AniList didn't say who could see it before, so it was put back as private");
+  } else {
+    problems.push(asked ? "AniList didn't make it private again: other people can see it" : "AniList didn't make it visible again: it's still private");
   }
   const lists = snapshot(saved)!.customLists;
   const quoted = (names: string[]) => names.map((l) => `"${l}"`).join(", ");

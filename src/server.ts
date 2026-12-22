@@ -2214,13 +2214,16 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             // Adding means season 1 and all of AniList, like add_to_list. A rewatch is of a show
             // already on the list, never the next season (#35). A rewatch count, like a rating, is of
             // one watched, not the season still planned; so are private and custom lists, with a note or not.
+            // A count of 0 says nothing of the kind, and may only be filled in.
             const intent: Intent = addOnly
               ? "add"
-              : counts && u.status !== "REPEATING"
-                ? "progress"
-                : !u.rewatches && (u.status || (!filed && (dated || noted)))
-                  ? "status"
-                  : "rate";
+              : u.rewatches
+                ? "rate"
+                : counts && u.status !== "REPEATING"
+                  ? "progress"
+                  : u.status || (!filed && (dated || noted))
+                    ? "status"
+                    : "rate";
             const known = typeof u.anime === "number" ? byId.get(u.anime) : undefined;
             if (known) checkType(known, kind, viewer.titleLanguage);
             const resolved: Found = known
