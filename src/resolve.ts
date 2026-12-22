@@ -412,7 +412,7 @@ function sharedLead(a: string, b: string): number {
 }
 
 /** Same franchise when titles start with the same words ("sousou no frieren 2nd season" / "... 3rd season"). */
-function sameFranchise(items: Media[]): boolean {
+export function sameFranchise(items: Media[]): boolean {
   const all = items.map((m) => names(m));
   return all.every((ns) => all.every((other) => ns.some((a) => other.some((b) => sharedLead(a, b) >= 6))));
 }

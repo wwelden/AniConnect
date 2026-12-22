@@ -1,25 +1,9 @@
-import { checkTags } from "./browse";
 import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
 import { describeEntry, displayTitle, statusLabel } from "./logic";
+import { tasteOf } from "./taste";
 import { aboutLines } from "./whatsnext";
 
-function tastes(entries: ListItem[]) {
-  const genres = new Map<string, { count: number; weight: number }>();
-  for (const e of entries) {
-    if (e.status === "PLANNING") continue;
-    // A high rating is stronger evidence than an unrated finish. Penalize drops and low scores.
-    const weight = e.status === "DROPPED" ? -2 : e.score ? e.score - 6 : e.status === "COMPLETED" ? 1 : 0.5;
-    for (const genre of e.media.genres ?? []) {
-      const g = genres.get(genre) ?? { count: 0, weight: 0 };
-      genres.set(genre, { count: g.count + 1, weight: g.weight + weight });
-    }
-  }
-  return [...genres]
-    .map(([genre, g]) => ({ genre, count: g.count, affinity: g.weight / Math.sqrt(g.count + 2) }))
-    .sort((a, b) => b.affinity - a.affinity || a.genre.localeCompare(b.genre));
-}
-
-export function report(entries: ListItem[], viewer: Viewer, type: MediaType, year?: number, mode?: "stats" | "taste") {
+export function report(entries: ListItem[], viewer: Viewer, type: MediaType, year?: number) {
   const rows = year ? entries.filter((e) => e.completedAt?.year === year) : entries;
   const label = type === "MANGA" ? "manga" : "anime";
   const lines = [
@@ -28,22 +12,6 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
       : `Your ${label} list · ${rows.length} titles`,
   ];
   if (!rows.length) return lines.join("\n");
-  if (mode === "taste") {
-    const profile = tastes(rows);
-    if (!profile.length) return "No genre history yet. Rate or start a title to build your taste profile.";
-    lines.push("Genre preferences based on your ratings, list status and drops:");
-    for (const { genre, count, affinity } of profile.slice(0, 20)) {
-      const sample = rows.filter((e) => e.status !== "PLANNING" && e.media.genres?.includes(genre));
-      const ratings = sample.filter((e) => e.score > 0);
-      const mean = ratings.length
-        ? (ratings.reduce((n, e) => n + e.score, 0) / ratings.length).toFixed(1) + "/10"
-        : "unrated";
-      lines.push(
-        `${genre} · ${affinity > 0 ? "positive" : affinity < 0 ? "negative" : "neutral"} · ${count} sampled, ${ratings.length} rated (${mean}), ${sample.filter((e) => e.status === "DROPPED").length} dropped`,
-      );
-    }
-    return lines.join("\n");
-  }
   const counts = new Map<string, number>();
   for (const e of rows) {
     const key = year ? (e.media.format ?? "Unknown format") : statusLabel(e.status, e.media);
@@ -75,10 +43,10 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
           .join(", "),
     );
   } else lines.push("No ratings yet.");
-  const profile = tastes(rows);
+  const { genres } = tasteOf(rows);
   for (const [name, matches] of [
-    ["Strongest genres", profile.filter((g) => g.affinity > 0)],
-    ["Lower affinity", profile.filter((g) => g.affinity < 0).reverse()],
+    ["Strongest genres", genres.filter((g) => g.value > 0)],
+    ["Lower affinity", genres.filter((g) => g.value < 0).reverse()],
   ] as const) {
     if (matches.length)
       lines.push(
@@ -86,7 +54,7 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
           " (titles): " +
           matches
             .slice(0, 5)
-            .map((g) => `${g.genre} (${g.count})`)
+            .map((g) => `${g.name} (${g.count})`)
             .join(", "),
       );
   }
@@ -116,80 +84,6 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
   } else lines.push("No shared ratings yet.");
   lines.push(`Both planning (${planned.length}): ${names(planned) || "none"}`);
   return lines.join("\n");
-}
-
-export async function picks(
-  client: AniListClient,
-  viewer: Viewer,
-  type: MediaType,
-  limit: number,
-  genres?: string[],
-  exclude?: { genres: string[]; tags: string[] },
-) {
-  const list = await client.getMyList(undefined, type);
-  const profile = tastes(list);
-  const known = new Map(list.map((e) => [e.media.id, e.status]));
-  const favorite = profile.find((g) => g.affinity > 0 && !exclude?.genres.includes(g.genre));
-  const candidates = new Map<number, Media>();
-  // At most two pages, independent of library size. Include a broader pool for variety.
-  const filters = genres ? [genres] : favorite ? [[favorite.genre], undefined] : [undefined];
-  let excludedTags = exclude?.tags.length ? exclude.tags : undefined;
-  for (const filter of filters) {
-    const knownTags = client.cachedTags();
-    if (knownTags && excludedTags) excludedTags = checkTags(excludedTags, knownTags, viewer.displayAdultContent);
-    const page = await client.browseAnime(
-      {
-        type,
-        genres: filter,
-        sort: "POPULARITY_DESC",
-        onList: false,
-        excludeGenres: exclude?.genres.length ? exclude.genres : undefined,
-        excludeTags: excludedTags,
-        isAdult: viewer.displayAdultContent ? undefined : false,
-      },
-      50,
-      1,
-      !!excludedTags && !knownTags,
-    );
-    if (page.tags && excludedTags) excludedTags = checkTags(excludedTags, page.tags, viewer.displayAdultContent);
-    for (const m of page.media) {
-      if (known.has(m.id) || m.mediaListEntry || m.status === "NOT_YET_RELEASED" || m.status === "CANCELLED") continue;
-      if (
-        m.relations?.edges.some(
-          (e) =>
-            e.relationType === "PREQUEL" &&
-            e.node.type === type &&
-            !["COMPLETED", "REPEATING"].includes(known.get(e.node.id) ?? ""),
-        )
-      )
-        continue;
-      candidates.set(m.id, m);
-    }
-  }
-  const ranked = [...candidates.values()]
-    .map((m) => {
-      const matches = profile.filter((g) => m.genres?.includes(g.genre));
-      const score =
-        matches.reduce((n, g) => n + g.affinity, 0) / Math.sqrt(m.genres?.length || 1) +
-        ((m.averageScore ?? 60) - 60) / 15;
-      const reason = matches
-        .filter((g) => g.affinity > 0)
-        .slice(0, 2)
-        .map((g) => g.genre)
-        .join(" and ");
-      return {
-        score,
-        line: `${describeEntry(m, null, viewer)} · ${reason ? "matches your taste for " + reason : "popular discovery"}${m.averageScore ? ", AniList " + m.averageScore + "%" : ""}`,
-      };
-    })
-    .sort((a, b) => b.score - a.score);
-  if (!ranked.length) return "No new matches in the sampled titles. Try different genres.";
-  return [
-    favorite
-      ? "Picks based on your ratings, progress and drops:"
-      : "Popular picks adjusted for available taste history:",
-    ...ranked.slice(0, limit).map((r) => r.line),
-  ].join("\n");
 }
 
 export async function reading(client: AniListClient, viewer: Viewer, show?: Media, all = false) {

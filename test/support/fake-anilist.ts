@@ -32,6 +32,7 @@ import { normalize } from "../../src/logic";
 import mangaJson from "../fixtures/manga.json";
 import catalogJson from "../fixtures/media.json";
 import recommendationsJson from "../fixtures/recommendations.json";
+import tagCategories from "../fixtures/tag-categories.json";
 
 /** A show (or manga) the fake knows. Anime have no `type` in the fixture; manga have no episodes. */
 export type CatalogMedia = (typeof catalogJson)[number] & {
@@ -48,6 +49,7 @@ export const catalog: CatalogMedia[] = catalogJson;
  */
 export const mangaCatalog = mangaJson.map((m) => ({
   ...m,
+  tags: (m as { tags?: unknown[] }).tags ?? [],
   episodes: null,
   duration: null,
   season: null,
@@ -457,9 +459,17 @@ resolveFields("Query", {
   GenreCollection: () => [...new Set(catalog.flatMap((m) => m.genres ?? []))].sort(),
   // Every tag the snapshot's shows carry (AniList has 430; the snapshot keeps each show's top 10).
   MediaTagCollection: () => {
-    const tags = new Map<string, boolean>();
-    for (const t of catalog.flatMap((m) => m.tags ?? [])) tags.set(t.name, Boolean(t.isAdult));
-    return [...tags].sort(([a], [b]) => a.localeCompare(b)).map(([name, isAdult], i) => ({ id: i + 1, name, isAdult }));
+    const tags = new Map<string, NonNullable<CatalogMedia["tags"]>[number]>();
+    for (const t of everything().flatMap((m) => m.tags ?? [])) tags.set(t.name, t);
+    return [...tags.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ name, isAdult, isGeneralSpoiler }, i) => ({
+        id: i + 1,
+        name,
+        isAdult: Boolean(isAdult),
+        isGeneralSpoiler: Boolean(isGeneralSpoiler),
+        category: (tagCategories as Record<string, string>)[name] ?? null,
+      }));
   },
   AiringSchedule: (_root, args, ctx) => {
     const schedule = ctx.fake.airingSchedules(args)[0];

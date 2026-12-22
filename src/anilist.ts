@@ -207,7 +207,13 @@ export interface BrowseFilters {
 export interface TagName {
   name: string;
   isAdult: boolean | null;
+  /** "Theme-Fantasy", "Cast-Main Cast", "Technical", ... */
+  category?: string | null;
+  isGeneralSpoiler?: boolean | null;
 }
+
+/** A tag on one of the user's shows (see AniListClient.myTags): only what a taste is worked out from. */
+export type TagRank = Pick<MediaTag, "name" | "rank">;
 
 /** One episode on AniList's airing schedule. */
 export interface Airing {
@@ -466,6 +472,9 @@ export const ANILIST_LIMITER = new RateLimiter();
 
 /** How long AniList's tag list is trusted: it changes a few times a year. */
 const TAG_TTL_MS = 24 * 60 * 60_000;
+const TAG_COLLECTION = "MediaTagCollection { name isAdult category isGeneralSpoiler }";
+/** How long the tags of the shows on the user's list are kept: they hardly change, and a new show reads them again. */
+const MY_TAGS_TTL_MS = 10 * 60_000;
 
 /** AniList's tag list (430 tags), shared by every user of the process: it's public. */
 let tagCollection: { at: number; tags: TagName[] } | null = null;
@@ -586,6 +595,8 @@ export class UserCache {
   viewerAt = 0;
   /** Each of the user's lists (anime, manga) keyed by media ID, shared by calls that start while it loads. */
   lists: Partial<Record<MediaType, CachedList>> = {};
+  /** The tags of the shows on each list, when something asked for them (see `myTags`). */
+  tags: Partial<Record<MediaType, { fetchedAt: number; shows: Promise<Map<number, TagRank[]>> }>> = {};
   /** Writes in flight, by media ID (null: any); each is flagged if another write to it overlapped. */
   readonly writes = new Set<{ mediaId: number | null; overlapped: boolean }>();
   /**
@@ -916,14 +927,15 @@ export class AniListClient {
   /**
    * Searches and filters AniList in one request. Each result carries its prequels and the
    * user's status on them, so "continues a show you completed" costs no extra request.
-   * With `fetchTags`, AniList's tag list comes back in the same request (and is cached, see
-   * cachedTags), so tags can be checked without a request of their own.
+   * With `tagList`, AniList's tag list comes back in the same request (and is cached, see
+   * cachedTags), so tags can be checked without a request of their own. With `tags`, each
+   * result carries its own.
    */
   async browseAnime(
     filters: BrowseFilters,
     perPage: number,
     page = 1,
-    fetchTags = false,
+    { tagList = false, tags = false }: { tagList?: boolean; tags?: boolean } = {},
   ): Promise<{ media: Media[]; hasNextPage: boolean; tags?: TagName[] }> {
     const data = await this.request<{ Page: { pageInfo: { hasNextPage: boolean | null }; media: Media[] }; MediaTagCollection?: TagName[] }>(
       `query (
@@ -932,7 +944,7 @@ export class AniListClient {
         $tags: [String], $minimumTagRank: Int, $excludeGenres: [String], $excludeTags: [String], $onList: Boolean,
         $startAfter: FuzzyDateInt, $startBefore: FuzzyDateInt, $episodesBelow: Int, $chaptersBelow: Int, $type: MediaType
       ) {
-        ${fetchTags ? "MediaTagCollection { name isAdult }" : ""}
+        ${tagList ? TAG_COLLECTION : ""}
         Page(perPage: $perPage, page: $page) {
           pageInfo { hasNextPage }
           media(
@@ -943,6 +955,7 @@ export class AniListClient {
           ) {
             ${MEDIA_FIELDS}
             genres isAdult
+            ${tags ? "tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }" : ""}
             mediaListEntry { ${ENTRY_FIELDS} }
             relations {
               edges {
@@ -954,7 +967,7 @@ export class AniListClient {
         }
       }`,
       { type: "ANIME", ...filters, sort: [filters.sort], perPage, page },
-      { cost: fetchTags ? 2 : 1 },
+      { cost: tagList ? 2 : 1 },
     );
     if (data.MediaTagCollection) tagCollection = { at: this.now(), tags: data.MediaTagCollection };
     return {
@@ -964,9 +977,75 @@ export class AniListClient {
     };
   }
 
-  /** AniList's tag list if it was fetched in the last day, else undefined (fetch it with browseAnime). */
+  /** AniList's tag list if it was fetched in the last day, else undefined (fetch it with browseAnime, or tagList). */
   cachedTags(): TagName[] | undefined {
     return tagCollection && this.now() - tagCollection.at < TAG_TTL_MS ? tagCollection.tags : undefined;
+  }
+
+  /** AniList's tag list, fetched on its own if it isn't cached. */
+  async tagList(): Promise<TagName[]> {
+    const cached = this.cachedTags();
+    if (cached) return cached;
+    const { MediaTagCollection: tags } = await this.request<{ MediaTagCollection: TagName[] }>(`query { ${TAG_COLLECTION} }`);
+    tagCollection = { at: this.now(), tags };
+    return tags;
+  }
+
+  /**
+   * The tags of every show on one of the user's lists, by media ID: apart from the list, as they
+   * would triple its size and only a taste needs them. Kept for a while, and read again when a
+   * show on the list has none here.
+   */
+  async myTags(type: MediaType): Promise<Map<number, TagRank[]>> {
+    const [viewer, list] = await Promise.all([this.getViewer(), this.getMyList(undefined, type)]);
+    const kept = this.cache.tags[type];
+    if (kept && this.now() - kept.fetchedAt < MY_TAGS_TTL_MS) {
+      const shows = await kept.shows.catch(() => undefined);
+      if (shows && list.every((e) => shows.has(e.media.id))) return shows;
+    }
+    const shows = this.request<{ MediaListCollection: { lists: { entries: { mediaId: number; media: { tags: TagRank[] | null } | null }[] }[] } }>(
+      `query ($userId: Int, $type: MediaType) {
+        MediaListCollection(userId: $userId, type: $type) { lists { entries { mediaId media { tags { name rank } } } } }
+      }`,
+      { userId: viewer.id, type },
+    ).then((data) => new Map(data.MediaListCollection.lists.flatMap((l) => l.entries).map((e) => [e.mediaId, e.media?.tags ?? []])));
+    const fresh = { fetchedAt: this.now(), shows };
+    this.cache.tags[type] = fresh;
+    shows.catch(() => {
+      if (this.cache.tags[type] === fresh) delete this.cache.tags[type];
+    });
+    return shows;
+  }
+
+  /**
+   * What AniList users recommend after each of several shows, by the show's ID, most voted
+   * first: one request, whatever the number of shows (up to 50).
+   */
+  async recommendedAfter(ids: number[], type: MediaType): Promise<Map<number, Recommendation[]>> {
+    const data = await this.request<{ Page: { media: { id: number; recommendations: { nodes: Recommendation[] } }[] } }>(
+      `query ($ids: [Int], $type: MediaType) {
+        Page(perPage: 50) {
+          media(id_in: $ids, type: $type) {
+            id
+            recommendations(sort: [RATING_DESC], perPage: 12) {
+              nodes {
+                rating
+                mediaRecommendation {
+                  ${MEDIA_FIELDS}
+                  isAdult
+                  genres
+                  tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }
+                  mediaListEntry { status }
+                  relations { edges { relationType node { id type } } }
+                }
+              }
+            }
+          }
+        }
+      }`,
+      { ids, type },
+    );
+    return new Map(data.Page.media.map((m) => [m.id, m.recommendations.nodes]));
   }
 
   /**

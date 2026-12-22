@@ -1,4 +1,5 @@
-import { picks, report, compare, franchise, reading } from "./insights";
+import { report, compare, franchise, reading } from "./insights";
+import { picks, tasteReport } from "./taste";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ElicitRequestFormParams, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
@@ -1044,7 +1045,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           },
           limit ?? (browsing ? 10 : 5),
           page,
-          withTags && !client.cachedTags(),
+          { tagList: withTags && !client.cachedTags() },
         );
       const found = await browse(adult);
       if (found.tags) {
@@ -1119,7 +1120,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         onlyWith({ ...args, limit: limit === 50 ? undefined : limit, offset: offset || undefined }, [mode, "type"], mode);
         const viewer = await client.getViewer();
         if (args.compareWith) return text(await compare(client, viewer, kind, args.compareWith));
-        return text(report(await client.getMyList(undefined, kind), viewer, kind, args.recapYear, args.report));
+        if (args.report === "taste") return text(await tasteReport(client, viewer, kind));
+        return text(report(await client.getMyList(undefined, kind), viewer, kind, args.recapYear));
       }
       if (favorites) {
         onlyWith({ favorites, type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort }, ["favorites", "type"], "`favorites`");
