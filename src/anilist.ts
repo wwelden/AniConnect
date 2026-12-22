@@ -185,7 +185,7 @@ export interface BrowseFilters {
   genres?: string[];
   formats?: string[];
   status?: string;
-  sort: "SEARCH_MATCH" | "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC";
+  sort: "SEARCH_MATCH" | "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "TRENDING_DESC";
   /** As for searchAnime: false hides adult (18+) titles, true returns only them, unset returns both. */
   isAdult?: boolean;
   /** Tags the show must all have, at `minimumTagRank` or above. */
@@ -242,6 +242,85 @@ export interface ListActivity {
   /** Unix seconds. */
   createdAt: number;
   media: { id: number; title: MediaTitle; isAdult?: boolean | null; format?: string | null } | null;
+}
+
+/** The languages AniList lists voice actors in. */
+export const VOICE_LANGUAGES = [
+  "JAPANESE", "ENGLISH", "KOREAN", "ITALIAN", "SPANISH", "PORTUGUESE", "FRENCH", "GERMAN", "HEBREW", "HUNGARIAN",
+] as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
+
+export interface PersonName {
+  id: number;
+  name: { full: string | null; native?: string | null; alternative?: (string | null)[] | null };
+}
+
+/** A character in a show, and who voices them. */
+export interface CastEdge {
+  /** MAIN, SUPPORTING or BACKGROUND. */
+  role: string | null;
+  node: PersonName;
+  voiceActors: PersonName[];
+}
+
+/** A title someone (or something) is credited in. */
+export interface Credit {
+  media: Media | null;
+  /** The characters they voice in it, or their jobs on it. */
+  as: (string | null)[];
+}
+
+/** Someone's titles: a page of all of them, and (up to 25 of) the ones on the user's list. */
+export interface Credits {
+  all: Credit[];
+  mine: Credit[];
+  hasNextPage: boolean;
+}
+
+interface Profile {
+  id: number;
+  siteUrl: string | null;
+  favourites: number | null;
+}
+
+export interface PersonDetail extends Profile, PersonName {
+  primaryOccupations: string[] | null;
+  description: string | null;
+  roles: Credits;
+  work: Credits;
+}
+
+export interface CharacterDetail extends Profile, PersonName {
+  description: string | null;
+  /** In the language asked for, from the titles returned. */
+  voiceActors: PersonName[];
+  appearances: Credits;
+}
+
+export interface StudioDetail extends Profile {
+  name: string;
+  isAnimationStudio: boolean;
+  titles: Credits;
+}
+
+export interface Review {
+  summary: string | null;
+  score: number | null;
+  /** Upvotes, of `ratingAmount` votes. */
+  rating: number | null;
+  ratingAmount: number | null;
+  siteUrl: string | null;
+}
+
+/** A name to search for (AniList's best 5), or an ID. */
+export type NameOrId = { search: string } | { id: number };
+
+/** Which of someone's titles to read. */
+export interface CreditPage {
+  sort: string;
+  perPage: number;
+  page: number;
+  language: VoiceLanguage;
 }
 
 export interface Viewer {
@@ -575,6 +654,37 @@ const ENTRY_FIELDS = `
   hiddenFromStatusLists
   customLists(asArray: true)
 `;
+
+/** What a list of someone's titles needs of each: enough to describe it with the user's entry. */
+const CREDIT_MEDIA = `${MEDIA_FIELDS} isAdult mediaListEntry { ${ENTRY_FIELDS} }`;
+
+type CreditEdge = {
+  node: Media | null;
+  staffRole?: string | null;
+  characterRole?: string | null;
+  characters?: ({ name: { full: string | null } } | null)[] | null;
+  voiceActors?: PersonName[] | null;
+};
+type CreditConnection = { pageInfo?: { hasNextPage: boolean | null } | null; edges: CreditEdge[] } | null;
+
+/**
+ * One kind of someone's titles, twice: a page of all of them, and the ones on the user's list.
+ * Both hang off the person, so AniList charges nothing for them (see RequestOptions).
+ */
+function creditFields(name: string, field: string, args: string, edge: string): string {
+  return `${name}: ${field}(sort: $sort, page: $page, perPage: $perPage${args}) { pageInfo { hasNextPage } edges { ${edge} node { ${CREDIT_MEDIA} } } }
+    ${name}Mine: ${field}(sort: $sort, onList: true, perPage: 25${args}) { edges { ${edge} node { ${CREDIT_MEDIA} } } }`;
+}
+
+function readCredits(source: Record<string, unknown>, name: string, as: (e: CreditEdge) => (string | null)[]): Credits {
+  const all = source[name] as CreditConnection;
+  const mine = source[`${name}Mine`] as CreditConnection;
+  const read = (c: CreditConnection) => (c?.edges ?? []).map((e) => ({ media: e.node, as: as(e) }));
+  return { all: read(all), mine: read(mine), hasNextPage: Boolean(all?.pageInfo?.hasNextPage) };
+}
+
+const NAME_FIELDS = "id name { full native alternative }";
+const CREDIT_PARAMS = "$search: String, $id: Int, $sort: [MediaSort], $page: Int, $perPage: Int";
 
 /** How long account settings (such as the 18+ content setting) are trusted before being read again. */
 const VIEWER_TTL_MS = 5 * 60_000;
@@ -1124,6 +1234,146 @@ export class AniListClient {
         .map((e) => e.node.id),
       recommendations: data.Media.recommendations.nodes,
     };
+  }
+
+  /** A show's characters, main ones first, with who voices each in one language. */
+  async castOf(mediaId: number, language: VoiceLanguage, perPage: number, page: number): Promise<{ edges: CastEdge[]; hasNextPage: boolean }> {
+    const { Media: m } = await this.request<{ Media: { characters: { pageInfo: { hasNextPage: boolean | null }; edges: CastEdge[] } } }>(
+      `query ($id: Int, $language: StaffLanguage, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          characters(sort: [ROLE, RELEVANCE], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            edges { role node { id name { full native } } voiceActors(language: $language) { id name { full native } } }
+          }
+        }
+      }`,
+      { id: mediaId, language, page, perPage },
+    );
+    return { edges: m.characters.edges, hasNextPage: Boolean(m.characters.pageInfo.hasNextPage) };
+  }
+
+  /** A show's staff, most relevant first, and its studios (the animators and the producers). */
+  async staffOf(mediaId: number, perPage: number, page: number) {
+    const { Media: m } = await this.request<{
+      Media: {
+        staff: { pageInfo: { hasNextPage: boolean | null }; edges: { role: string | null; node: PersonName }[] };
+        studios: { edges: { isMain: boolean; node: { id: number; name: string } }[] };
+      };
+    }>(
+      `query ($id: Int, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          staff(sort: [RELEVANCE], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            edges { role node { id name { full native } } }
+          }
+          studios { edges { isMain node { id name } } }
+        }
+      }`,
+      { id: mediaId, page, perPage },
+    );
+    return { edges: m.staff.edges, studios: m.studios.edges, hasNextPage: Boolean(m.staff.pageInfo.hasNextPage) };
+  }
+
+  /** A show's reviews, most upvoted first, and how its scores spread. Reviewers aren't asked for. */
+  async reviewsOf(mediaId: number, perPage: number, page: number) {
+    const { Media: m } = await this.request<{
+      Media: {
+        averageScore: number | null;
+        stats: { scoreDistribution: { score: number; amount: number }[] | null } | null;
+        reviews: { pageInfo: { hasNextPage: boolean | null }; nodes: Review[] };
+      };
+    }>(
+      `query ($id: Int, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          averageScore
+          stats { scoreDistribution { score amount } }
+          reviews(sort: [RATING_DESC], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            nodes { summary score rating ratingAmount siteUrl }
+          }
+        }
+      }`,
+      { id: mediaId, page, perPage },
+    );
+    return {
+      averageScore: m.averageScore,
+      distribution: m.stats?.scoreDistribution ?? [],
+      reviews: m.reviews.nodes,
+      hasNextPage: Boolean(m.reviews.pageInfo.hasNextPage),
+    };
+  }
+
+  /** People (voice actors, directors, authors) by name or ID, with their roles and other work: one request. */
+  async people(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<PersonDetail[]> {
+    const data = await this.request<{ Page: { staff: (Omit<PersonDetail, "roles" | "work"> & Record<string, unknown>)[] } }>(
+      `query (${CREDIT_PARAMS}) {
+        Page(perPage: 5) {
+          staff(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            ${NAME_FIELDS} siteUrl favourites primaryOccupations description
+            ${creditFields("roles", "characterMedia", "", "characterRole characters { name { full } }")}
+            ${creditFields("work", "staffMedia", "", "staffRole")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage },
+    );
+    return data.Page.staff.map((p) => ({
+      ...p,
+      roles: readCredits(p, "roles", (e) => (e.characters ?? []).map((c) => c?.name.full ?? null)),
+      work: readCredits(p, "work", (e) => [e.staffRole ?? null]),
+    }));
+  }
+
+  /** Characters by name or ID, with what they appear in and who voices them there: one request. */
+  async characters(by: NameOrId, { sort, perPage, page, language }: CreditPage): Promise<CharacterDetail[]> {
+    const data = await this.request<{ Page: { characters: (Omit<CharacterDetail, "appearances" | "voiceActors"> & Record<string, unknown>)[] } }>(
+      `query (${CREDIT_PARAMS}, $language: StaffLanguage) {
+        Page(perPage: 5) {
+          characters(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            ${NAME_FIELDS} siteUrl favourites description
+            ${creditFields("titles", "media", "", "characterRole voiceActors(language: $language) { id name { full native } }")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage, language },
+    );
+    return data.Page.characters.map((c) => ({
+      ...c,
+      voiceActors: ((c.titles as CreditConnection)?.edges ?? []).flatMap((e) => e.voiceActors ?? []),
+      appearances: readCredits(c, "titles", (e) => [e.characterRole?.toLowerCase() ?? null]),
+    }));
+  }
+
+  /** Studios by name or ID, with what they animated (or, for one that doesn't animate, produced): one request. */
+  async studios(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<StudioDetail[]> {
+    const data = await this.request<{ Page: { studios: (Omit<StudioDetail, "titles"> & Record<string, unknown>)[] } }>(
+      `query (${CREDIT_PARAMS}) {
+        Page(perPage: 5) {
+          studios(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            id name isAnimationStudio siteUrl favourites
+            ${creditFields("animated", "media", ", isMain: true", "isMainStudio")}
+            ${creditFields("produced", "media", "", "isMainStudio")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage },
+    );
+    return data.Page.studios.map((s) => ({ ...s, titles: readCredits(s, s.isAnimationStudio ? "animated" : "produced", () => []) }));
+  }
+
+  /** People or characters who share one of a name's words (its three longest), for a name AniList spells differently. */
+  async namesLike(kind: "person" | "character", name: string): Promise<PersonName[]> {
+    const words = [...new Set(name.split(/\s+/).filter((w) => w.length > 1))].sort((a, b) => b.length - a.length).slice(0, 3);
+    if (words.length < 2) return [];
+    const field = kind === "person" ? "staff" : "characters";
+    const data = await this.request<Record<string, Record<string, PersonName[]>>>(
+      `query (${words.map((_, i) => `$w${i}: String`).join(", ")}) {
+        ${words.map((_, i) => `n${i}: Page(perPage: 25) { ${field}(search: $w${i}, sort: [SEARCH_MATCH]) { ${NAME_FIELDS} } }`).join("\n")}
+      }`,
+      Object.fromEntries(words.map((w, i) => [`w${i}`, w])),
+      { cost: words.length },
+    );
+    return [...new Map(words.flatMap((_, i) => data[`n${i}`]![field]!).map((p) => [p.id, p])).values()];
   }
 
   /** An anime or manga by ID (AniList's IDs don't repeat across the two); `type` says which it is. */

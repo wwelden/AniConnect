@@ -1,5 +1,6 @@
 import { report, compare, franchise, reading } from "./insights";
 import { picks, tasteReport } from "./taste";
+import { CREDIT_SORTS, LOOKUP_LIMIT, LOOKUP_MAX, LOOKUPS, lookUpName, lookUpShow, type CreditSort } from "./lookup";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { ElicitRequestFormParams, ElicitResult } from "@modelcontextprotocol/sdk/types.js";
@@ -15,6 +16,7 @@ import {
   SEASONS,
   searchBatch,
   typeOf,
+  VOICE_LANGUAGES,
   type BrowseFilters,
   type FuzzyDate,
   type MediaOptions,
@@ -567,11 +569,12 @@ const AIRING_ONE_DAY = 15;
 const AIRING_PER_DAY = 8;
 /** How relevant (0-100) a tag must be to a show to count: Isekai is 50 on the FMA movie, 91 on Mushoku Tensei III. */
 const MIN_TAG_RANK = 60;
-const SORTS: Record<"relevance" | "popularity" | "score" | "newest", { sort: BrowseFilters["sort"]; label: string }> = {
+const SORTS: Record<"relevance" | "popularity" | "score" | "newest" | "trending", { sort: BrowseFilters["sort"]; label: string }> = {
   relevance: { sort: "SEARCH_MATCH", label: "best match first" },
   popularity: { sort: "POPULARITY_DESC", label: "most popular first" },
   score: { sort: "SCORE_DESC", label: "highest rated first" },
   newest: { sort: "START_DATE_DESC", label: "newest first" },
+  trending: { sort: "TRENDING_DESC", label: "trending on AniList now first" },
 };
 
 function capitalize(word: string): string {
@@ -940,10 +943,10 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         maxEpisodes: z.number().int().min(1).max(5000).optional().describe("At most this many episodes"),
         notOnMyList: z.boolean().optional().describe("Leave out shows on the user's list"),
         sort: z
-          .enum(["popularity", "score", "newest"])
+          .enum(["popularity", "score", "newest", "trending"])
           .optional()
           .describe(
-            "Order of results. newest = latest start date, announced shows included. Default: best title match with `query`, else popularity",
+            "Order of results. newest = latest start date, announced shows included; trending = what AniList users are watching and talking about now. Default: best title match with `query`, else popularity",
           ),
         airing: z
           .union([z.enum(["today", "tomorrow", "week"]), z.number().int().min(1).max(7)])
@@ -1363,6 +1366,45 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         ? formatFinished(shows ? list.filter((e) => shows.some((m) => m.id === e.media.id)) : list, activities, options)
         : formatHistory(activities, options);
       return text(`${show?.note ?? ""}${body}`);
+    }),
+  );
+
+  server.registerTool(
+    "look_up",
+    {
+      title: "Look up cast, people and studios",
+      description:
+        "Who made a show and who's in it, or what someone has done. find \"cast\" (characters and their voice actors), \"staff\" (director, writer, composer, studio) or \"reviews\" (what AniList users think) take a show's name; \"person\" (a voice actor, director, author, ...), \"character\" and \"studio\" take that name, and list their titles with the ones on the user's list first (\"what else has Frieren's voice actor been in?\" is character Frieren, then the voice actor's ID as person).",
+      inputSchema: {
+        find: z.enum(LOOKUPS),
+        name: z
+          .union([z.string().trim().min(1), z.number().int().positive()])
+          .describe("The show for cast, staff and reviews, as in the other tools; else the full name of the person, character or studio (\"Kyoto Animation\", not \"KyoAni\"). Or its AniList ID as a number, or its link"),
+        type: mediaType,
+        language: z.enum(VOICE_LANGUAGES).optional().describe("Of the voice actors (the dub), for cast and character. Default JAPANESE"),
+        sort: z
+          .enum(Object.keys(CREDIT_SORTS) as [CreditSort, ...CreditSort[]])
+          .optional()
+          .describe("Order of a person's, character's or studio's titles; newest includes announced ones. Default popularity"),
+        limit: z.number().int().min(1).max(LOOKUP_MAX).optional().describe(`Default ${LOOKUP_LIMIT}; 5 for reviews, ${LOOKUP_MAX} for staff`),
+        page: z.number().int().min(1).max(100).optional().describe("For results past `limit`"),
+      },
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    safe("look_up", async ({ find: what, name, type, language, sort, limit, page = 1 }) => {
+      const byShow = what === "cast" || what === "staff" || what === "reviews";
+      const voiced = what === "cast" || what === "character";
+      // Told rather than ignored, so an answer isn't taken for one it doesn't give.
+      if (language && !voiced) throw new Error("`language` is for the voices in cast and character; call again without it.");
+      if (byShow && sort) throw new Error(`\`sort\` is for a person's, character's or studio's titles; call again without it for ${what}.`);
+      if (!byShow && type) throw new Error(`\`type\` is for a show's cast, staff and reviews; call again without it for a ${what}.`);
+      const options = { language: language ?? "JAPANESE", limit, page } as const;
+      const viewer = await client.getViewer();
+      if (!byShow) return text(await lookUpName(client, viewer, what, name, { ...options, sort: sort ?? "popularity" }));
+      const kind = namedType(type) ?? typeInName(name);
+      // The first season unless one is named, as in similarTo: whichever it is, it's never a question worth asking.
+      const { media, note } = await find(name, "add", { type: kind, source: memo(clientSource(client, {}, kind)), changes: false });
+      return text(note + (await lookUpShow(client, viewer, what, media, options)));
     }),
   );
 

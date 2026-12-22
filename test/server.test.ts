@@ -118,6 +118,7 @@ describe("tools", () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual([
       "add_to_list",
+      "look_up",
       "mark_episodes_watched",
       "rate_anime",
       "remove_from_list",

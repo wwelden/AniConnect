@@ -1,0 +1,158 @@
+/** look_up: casts, staff and reviews of a show, and what a person, character or studio has done. */
+import { describe, expect, test } from "bun:test";
+import { looseName, lookupId } from "../src/lookup";
+import { connect } from "./support/connect";
+import { catalog, FakeAniList, findMedia } from "./support/fake-anilist";
+
+const seeded = () =>
+  new FakeAniList().seed([
+    { anime: "Sousou no Frieren", status: "COMPLETED", score: 9 },
+    { anime: "SPY×FAMILY", status: "PAUSED", progress: 7 },
+  ]);
+
+async function lookUp(args: Record<string, unknown>, fake = seeded()) {
+  const { call } = await connect(fake);
+  const result = await call("look_up", args);
+  expect([...fake.unmodeled]).toEqual([]);
+  expect(fake.writes).toEqual([]);
+  return result;
+}
+
+describe("a show", () => {
+  test("cast: each character with their voice, in the language asked for", async () => {
+    const { text } = await lookUp({ find: "cast", name: "frieren", limit: 2 });
+    expect(text).toContain("Frieren [176754], main: Atsumi Tanezaki [112215]\nFern [183965], main: Kana Ichinose [124390]\nMore: page 2.");
+    expect((await lookUp({ find: "cast", name: "frieren", limit: 1, language: "ENGLISH" })).text).toContain("Frieren [176754], main: Mallorie Rodak [119697]");
+    const dub = await lookUp({ find: "cast", name: "frieren", limit: 1, language: "KOREAN" });
+    expect(dub.text).toContain("Frieren [176754], main: no Korean voice listed");
+  });
+
+  test("cast: the next page carries on, and the last has no more", async () => {
+    const { text } = await lookUp({ find: "cast", name: "frieren", limit: 5, page: 2 });
+    expect(text).not.toContain("Frieren [176754]");
+    expect(text).not.toContain("More:");
+    expect((await lookUp({ find: "cast", name: "frieren", page: 9 })).text).toContain("No more characters");
+  });
+
+  test("cast: a manga's characters have no voices", async () => {
+    const { text } = await lookUp({ find: "cast", name: "chainsaw man", type: "manga", limit: 1 });
+    expect(text).toEndWith("Characters in Chainsaw Man [105778]:\nDenji [130102], main\nMore: page 2.");
+  });
+
+  test("staff: the studio, the producers and each job", async () => {
+    const { text } = await lookUp({ find: "staff", name: "frieren" });
+    expect(text).toContain("Animation studio: MADHOUSE [11]");
+    expect(text).toContain("Director: Keiichirou Saitou [134254]");
+  });
+
+  test("reviews: how scores spread, then the most upvoted, without who wrote them", async () => {
+    const fake = seeded();
+    const { text } = await lookUp({ find: "reviews", name: "frieren", limit: 1 }, fake);
+    expect(text).toContain("AniList score 90%.");
+    expect(text).toMatch(/Of \d+ scores: 83% gave 9-10, 14% 7-8, 2% 5-6, 1% below 5\./);
+    expect(text).toContain("- 95/100: Slow on purpose, and better for it. (120 of 140 found it helpful) https://anilist.co/review/1\nMore: page 2.");
+    expect(fake.calls.some((c) => /reviews[\s\S]*user/.test(c.query))).toBe(false);
+    expect((await lookUp({ find: "reviews", name: "bocchi the rock" })).text).toContain("No reviews yet.");
+  });
+
+  test("a show AniList has no cast or staff for says so", async () => {
+    expect((await lookUp({ find: "cast", name: "demon slayer" })).text).toContain("AniList lists no characters for Demon Slayer");
+  });
+});
+
+describe("a name", () => {
+  test("a voice actor's roles, the user's shows first, in one request", async () => {
+    const fake = seeded();
+    const { text } = await lookUp({ find: "person", name: "Atsumi Tanezaki" }, fake);
+    expect(text).toContain("Atsumi Tanezaki (種﨑敦美) [112215]: voice actor");
+    const [mine, rest] = text.split("Voice roles, the rest");
+    expect(mine).toContain("Voice roles, on your list:");
+    expect(mine).toContain("- Anya Forger: [140960] SPY x FAMILY (TV, 2022): Paused, 7/12 episodes");
+    expect(mine).toContain("- Frieren: [154587]");
+    expect(rest).toContain("- Tome Kurata: [21507] Mob Psycho 100 (TV, 2016): not on your list");
+    expect(rest).not.toContain("SPY x FAMILY");
+    // The settings, and the person: what they've been in costs nothing more.
+    expect(fake.charged).toBe(2);
+  });
+
+  test("finds a name AniList spells with a long vowel", async () => {
+    const { text } = await lookUp({ find: "person", name: "Keiichiro Saito" });
+    expect(text).toContain("Keiichirou Saitou (斎藤圭一郎) [134254]: director");
+    expect(text).toContain("- Director: [130003] BOCCHI THE ROCK!");
+  });
+
+  test("a name in the other order is the same name", () => {
+    expect(looseName("Miyazaki Hayao")).toBe(looseName("Hayao Miyazaki"));
+    expect(looseName("Yuki Kaji")).toBe(looseName("Yuuki Kaji"));
+    expect(looseName("Satoru Gojo")).toBe(looseName("Satoru Gojou"));
+    expect(looseName("Aoi Yuuki")).not.toBe(looseName("Aoi Yuki Sato"));
+  });
+
+  test("a character: who voices them and where they appear", async () => {
+    const { text } = await lookUp({ find: "character", name: "Anya Forger", language: "ENGLISH" });
+    expect(text).toContain("English voice: Megan Shipman [120247]");
+    expect(text).toContain("Appears in, on your list:\n- main: [140960]");
+  });
+
+  test("others with the name are listed, each with the ID that gets them", async () => {
+    const { text } = await lookUp({ find: "person", name: "tanaka" });
+    expect(text).toMatch(/Also matched "tanaka": .+ \[\d+\]/);
+    const id = Number(/Also matched "tanaka": .+? \[(\d+)\]/.exec(text)![1]);
+    expect((await lookUp({ find: "person", name: id })).text).toContain(`[${id}]: `);
+  });
+
+  test("a studio's shows, newest first, announced ones marked", async () => {
+    const { text } = await lookUp({ find: "studio", name: "MAPPA", sort: "newest", limit: 3 });
+    expect(text).toContain("MAPPA [569]: animation studio");
+    expect(text).toContain("Animated, newest first:");
+    expect(text).toContain(", announced");
+    expect(text.match(/^- /gm)).toHaveLength(3);
+    expect(text).toMatch(/\n\d+ more here: pass limit \d+(; then page 2)?\.$/);
+  });
+
+  test("a producer's shows are the ones it produced", async () => {
+    const { text } = await lookUp({ find: "studio", name: "Shogakukan-Shueisha Productions" });
+    expect(text).toContain("producer");
+    expect(text).toContain("Produced, on your list:\n- [140960]");
+  });
+
+  test("adult titles are left out unless the user's settings show them", async () => {
+    const show = catalog.find((m) => m.id === findMedia("BOCCHI THE ROCK!").id)!;
+    show.isAdult = true;
+    try {
+      expect((await lookUp({ find: "person", name: "Keiichirou Saitou" })).text).not.toContain("BOCCHI");
+      const fake = seeded();
+      fake.displayAdultContent = true;
+      expect((await lookUp({ find: "person", name: "Keiichirou Saitou" }, fake)).text).toContain("BOCCHI");
+    } finally {
+      show.isAdult = false;
+    }
+  });
+
+  test("nobody by that name, and an ID nobody has", async () => {
+    expect((await lookUp({ find: "studio", name: "kyoani" })).text).toBe('AniList has no studio named "kyoani". Check the spelling, or pass the full name.');
+    expect((await lookUp({ find: "person", name: "Keiichiro Zzz" })).text).toContain("Closest: Keiichirou Saitou [134254]");
+    expect((await lookUp({ find: "character", name: 99999999 })).text).toBe("AniList has no character with ID 99999999.");
+  });
+
+  test("a link is its ID, and one of another kind says which", async () => {
+    expect(lookupId("person", "https://anilist.co/staff/112215/Atsumi-Tanezaki")).toBe(112215);
+    expect(lookupId("studio", "569")).toBe(569);
+    expect(lookupId("person", "Yuki 7")).toBeUndefined();
+    const wrong = await lookUp({ find: "character", name: "https://anilist.co/staff/112215" });
+    expect(wrong).toEqual({ isError: true, text: 'That\'s a person\'s link: call again with find "person".' });
+  });
+});
+
+test("arguments a lookup doesn't take are refused, not ignored", async () => {
+  expect((await lookUp({ find: "staff", name: "frieren", language: "ENGLISH" })).text).toContain("`language` is for the voices");
+  expect((await lookUp({ find: "cast", name: "frieren", sort: "newest" })).text).toContain("`sort` is for");
+  expect((await lookUp({ find: "studio", name: "mappa", type: "anime" })).text).toContain("`type` is for");
+});
+
+test("search_anime sorts by what's trending", async () => {
+  const fake = new FakeAniList();
+  const { call } = await connect(fake);
+  expect((await call("search_anime", { sort: "trending" })).text).toStartWith("All anime, trending on AniList now first:");
+  expect(fake.calls.at(-1)!.variables.sort).toEqual(["TRENDING_DESC"]);
+});

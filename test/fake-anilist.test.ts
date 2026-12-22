@@ -137,10 +137,10 @@ describe("fake AniList", () => {
 
   test("logs fields it has no data for, and refuses writes it doesn't keep", async () => {
     const fake = new FakeAniList();
-    const r = await gql(fake, `query { Media(id: ${DANDADAN}) { id trailer { id } characters { nodes { id } } rankings { rank } } }`);
+    const r = await gql(fake, `query { Media(id: ${DANDADAN}) { id trailer { id } trends { nodes { episode } } rankings { rank } } }`);
     // Empty the way AniList's "none" is: no trailer, but an empty connection and list.
-    expect(r.body.data.Media).toEqual({ id: DANDADAN, trailer: null, characters: { nodes: [] }, rankings: [] });
-    expect([...fake.unmodeled]).toEqual(["Media.trailer", "Media.characters", "CharacterConnection.nodes", "Media.rankings"]);
+    expect(r.body.data.Media).toEqual({ id: DANDADAN, trailer: null, trends: { nodes: [] }, rankings: [] });
+    expect([...fake.unmodeled]).toEqual(["Media.trailer", "Media.trends", "MediaTrendConnection.nodes", "Media.rankings"]);
 
     const follow = await gql(fake, `mutation { ToggleFollow(userId: 2) { id } }`);
     expect(follow.status).toBe(400);
