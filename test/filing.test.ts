@@ -133,15 +133,28 @@ describe("private", () => {
     expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toContain("AniList didn't make it private");
   });
 
-  test("and when AniList doesn't say who can see it", async () => {
-    const { fake } = await setup();
+  /** AniList saves, and answers about who can see an entry with null: to the save, or to everything. */
+  const silent = async (about: RegExp) => {
+    const { fake, entry } = await setup();
     const answer = fake.fetch;
     fake.fetch = async (url, init) => {
       const res = await answer(url, init);
-      return /SaveMediaListEntry/.test(String(init.body)) ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
+      return about.test(String(init.body)) ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
     };
     // Connected again, so the client reads through this.
-    const { call } = await connect(fake);
+    return { ...(await connect(fake)), fake, entry };
+  };
+
+  test("asks again when the save doesn't say who can see it, for the list and undo", async () => {
+    const { call, entry } = await silent(/SaveMediaListEntry/);
+    expect((await call("update_shows", { updates: [{ anime: "frieren", private: true }] })).text).toContain("now private");
+    expect((await call("search_my_list", { private: false })).text).not.toContain("[154587]");
+    await call("undo");
+    expect(entry(FRIEREN)!.private).toBeFalsy();
+  });
+
+  test("and says so when AniList won't tell", async () => {
+    const { call } = await silent(/./);
     expect((await call("update_shows", { updates: [{ anime: "frieren", private: false, score: 10 }] })).text).toContain("AniList didn't say who can see it now");
     expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toContain("AniList didn't say who can see it now");
   });

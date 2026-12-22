@@ -1,7 +1,7 @@
 /** Questions about a whole show: its watch order, what's next, and its history, without asking which season. */
 import { beforeEach, describe, expect, test } from "bun:test";
 import { connect, type Connected } from "./support/connect";
-import { FakeAniList } from "./support/fake-anilist";
+import { catalog, FakeAniList } from "./support/fake-anilist";
 
 /** Demon Slayer's seasons as fans list them, all watched. */
 const DEMON_SLAYER = [
@@ -63,7 +63,6 @@ describe("watch order", () => {
   test("leaves an adult title out unless the user shows them", async () => {
     const sequel = fake.entries.get(112151)!;
     fake.entries.delete(sequel.mediaId);
-    const { catalog } = await import("./support/fake-anilist");
     const movie = catalog.find((m) => m.id === 112151)!;
     movie.isAdult = true;
     try {
@@ -80,6 +79,7 @@ describe("what's next for a show watched in seasons", () => {
     expect(r.isError).toBe(false);
     expect(r.text).toContain("it's the latest season you've completed");
     expect(r.text).toContain("Hashira Training");
+    expect(fake.charged).toBeLessThanOrEqual(4);
   });
 
   test("also when season 1's title is the name exactly", async () => {
@@ -98,7 +98,6 @@ describe("what's next for a show watched in seasons", () => {
   });
 
   test("also when a later season is in another format", async () => {
-    const { catalog } = await import("./support/fake-anilist");
     const last = catalog.find((m) => m.id === 142329)!;
     for (const id of [112151, 145139, 166240]) fake.entries.delete(id);
     fake.seedActivity([{ anime: 101922, status: "completed", at: "2024-05-01T10:00:00Z" }, { anime: 142329, status: "completed", at: "2024-06-01T10:00:00Z" }]);
@@ -158,7 +157,6 @@ describe("what's next for a show watched in seasons", () => {
   });
 
   test("a show with a short name is found whole too", async () => {
-    const { catalog } = await import("./support/fake-anilist");
     const shows = [[101922, "Given"], [112151, "Given Film"], [142329, "Given 2"]] as const;
     const before = shows.map(([id]) => ({ ...catalog.find((m) => m.id === id)! }));
     for (const [id, name] of shows) Object.assign(catalog.find((m) => m.id === id)!, { title: { romaji: name, english: name, native: null }, synonyms: [] });
@@ -222,7 +220,6 @@ describe("history of a show watched in seasons", () => {
   });
 
   test("also when the first season is in another format than the one matched", async () => {
-    const { catalog } = await import("./support/fake-anilist");
     const first = catalog.find((m) => m.id === 101922)!;
     for (const id of [112151, 145139, 166240]) fake.entries.delete(id);
     first.format = "ONA";
@@ -231,6 +228,15 @@ describe("history of a show watched in seasons", () => {
     } finally {
       first.format = "TV";
     }
+  });
+
+  test("an arc told as a movie and as a series is those two, not the show", async () => {
+    fake.entries.delete(101922);
+    fake.entries.delete(166240);
+    fake.seed([{ anime: 129874, status: "COMPLETED" }]);
+    const name = "demon slayer mugen train";
+    expect((await call("watch_history", { anime: name })).text).not.toContain("Swordsmith");
+    expect((await call("whats_next", { anime: name })).text).not.toContain("Swordsmith");
   });
 
   test("a name only later seasons have means those", async () => {
@@ -256,5 +262,42 @@ describe("history of a show watched in seasons", () => {
     fake.entries.get(142329)!.completedAt = { year: 2024, month: 8, day: 2 };
     const r = await call("watch_history", { anime: "demon slayer", finished: true });
     expect(r.text.match(/^- /gm)).toHaveLength(4);
+  });
+});
+
+describe("every show in the catalog told in several entries", () => {
+  const byId = new Map(catalog.map((m) => [m.id, m]));
+  const joined = (id: number) => {
+    const ids = new Set([id]);
+    for (const i of ids) {
+      for (const e of byId.get(i)?.relations?.edges ?? []) {
+        if ((e.relationType === "SEQUEL" || e.relationType === "PREQUEL") && byId.has(e.node.id)) ids.add(e.node.id);
+      }
+    }
+    return [...ids];
+  };
+  const airs = (id: number) => Date.UTC(byId.get(id)!.startDate?.year ?? 9999, (byId.get(id)!.startDate?.month ?? 12) - 1);
+  const seen = new Set<number>();
+  const shows = catalog.flatMap((m) => {
+    if (m.type === "MANGA" || seen.has(m.id)) return [];
+    const ids = joined(m.id);
+    for (const id of ids) seen.add(id);
+    const out = ids.filter((id) => byId.get(id)!.status !== "NOT_YET_RELEASED").sort((a, b) => airs(a) - airs(b));
+    const first = out.find((id) => ["TV", "ONA", "TV_SHORT"].includes(byId.get(id)!.format ?? ""));
+    // Bakemonogatari's sequels have names of their own, so its name means it alone.
+    return first && out.length > 1 && first !== 5081 ? [{ name: byId.get(first)!.title.english ?? byId.get(first)!.title.romaji!, ids: out }] : [];
+  });
+
+  test("its name covers all of them, at a few requests", async () => {
+    expect(shows.length).toBeGreaterThan(20);
+    for (const { name, ids } of shows) {
+      const fake = new FakeAniList().seed(ids.map((anime) => ({ anime, status: "COMPLETED" as const })));
+      const { call } = await connect(fake);
+      const history = await call("watch_history", { anime: name });
+      expect([name, history.text.match(/(\d+) entries of it on your list/)?.[1]]).toEqual([name, String(ids.length)]);
+      const next = await call("whats_next", { anime: name });
+      expect([name, next.isError]).toEqual([name, false]);
+      expect(fake.charged).toBeLessThanOrEqual(8);
+    }
   });
 });

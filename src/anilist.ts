@@ -1331,7 +1331,7 @@ export class AniListClient {
     );
     return {
       averageScore: m.averageScore,
-      distribution: present(m.stats?.scoreDistribution).map((d) => ({ score: d.score ?? 0, amount: d.amount ?? 0 })),
+      distribution: present(m.stats?.scoreDistribution).flatMap((d) => (d.score != null && d.amount != null ? [{ score: d.score, amount: d.amount }] : [])),
       reviews: present(m.reviews?.nodes),
       hasNextPage: Boolean(m.reviews?.pageInfo?.hasNextPage),
     };
@@ -1698,7 +1698,12 @@ export class AniListClient {
         }
       }`,
       input,
-    ).then((data) => data.SaveMediaListEntry);
+    ).then(async ({ SaveMediaListEntry: saved }) => {
+      if (input.private === undefined || saved.private != null) return saved;
+      // Who can see it is asked again before it's cached and kept for undo; the save itself stands either way.
+      const again = await this.getMedia(input.mediaId).catch(() => null);
+      return { ...saved, private: again?.mediaListEntry?.private ?? null };
+    });
     return this.patchList(input.mediaId, save, (entries, saved, type) => {
       if (typeOf(saved.media) === type) entries.set(saved.media.id, saved);
     });

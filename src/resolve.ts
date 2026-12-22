@@ -764,7 +764,7 @@ async function resolveParsed(
     const at = status(r.tied[0]!);
     const same = LEFT_BEHIND.has(at) && r.tied.every((m) => status(m) === at);
     const last = same ? furthest((await listedSeasons(r.tied, q, source))?.entries, at) : undefined;
-    if (last) r = last;
+    if (last) return last;
   }
   if (r.kind !== "match") return r.kind === "ambiguous" && r.tied ? { ...r, plain: q } : r;
   const plain = !Object.values(q.hint).some((h) => h !== undefined && h !== false);
@@ -957,8 +957,9 @@ export interface ListedShow {
 
 /**
  * Every entry of `from`'s show on the user's list, movies included: those joined to it by sequels,
- * looking from it and from each listed title that matches the name or starts alike. One request, or
- * up to SHOW_FETCHES more when unlisted seasons lie between them or one of those is another show.
+ * looking from it and from each listed title that matches the name or starts alike. A name that the
+ * show's first season doesn't have, listed or not, is an arc's ("demon slayer mugen train", a movie
+ * and a series; "attack on titan final season"), and means only the entries that do. One request, or up to SHOW_FETCHES more when unlisted seasons lie between them or one of those is another show.
  */
 async function listedShow(from: Media[], name: ParsedQuery, source: AnimeSource): Promise<ListedShow> {
   const list = await source.listMedia();
@@ -976,7 +977,9 @@ async function listedShow(from: Media[], name: ParsedQuery, source: AnimeSource)
       return found ? [{ ...found, mediaListEntry: m.mediaListEntry }] : [];
     })
     .sort((a, b) => dateKey(a) - dateKey(b));
-  return { entries, partial: all.length > ids.length || (reaching.cut && !ids.every((id) => show.has(id))) };
+  const first = [...show.values()].filter(isSeries).sort((a, b) => dateKey(a) - dateKey(b))[0];
+  const whole = first !== undefined && matchScore(first, name) > 0;
+  return { entries: whole ? entries : entries.filter((m) => matchScore(m, name) > 0), partial: all.length > ids.length || (reaching.cut && !ids.every((id) => show.has(id))) };
 }
 
 /**
@@ -987,10 +990,7 @@ async function listedShow(from: Media[], name: ParsedQuery, source: AnimeSource)
 export async function listedSeasons(tied: Media[], name: ParsedQuery, source: AnimeSource): Promise<ListedShow | undefined> {
   if (tied.length < 2 || tied.some((m) => !m.mediaListEntry || typeOf(m) !== "ANIME")) return undefined;
   const show = await listedShow(tied, name, source);
-  if (!tied.every((t) => show.entries.some((m) => m.id === t.id))) return undefined;
-  // A name its first season doesn't have ("attack on titan final season") means the ones that do.
-  const first = show.entries.find(isSeries);
-  return first && matchScore(first, name) > 0 ? show : { ...show, entries: show.entries.filter((m) => matchScore(m, name) > 0) };
+  return tied.every((t) => show.entries.some((m) => m.id === t.id)) ? show : undefined;
 }
 
 /**

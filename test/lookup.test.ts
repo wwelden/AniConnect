@@ -54,6 +54,12 @@ describe("what AniList leaves out", () => {
     expect((await lookUp({ find: "reviews", name: "frieren" }, withGaps(seeded(), about, none))).text).toContain("No reviews yet.");
   });
 
+  test("scores AniList doesn't give a value for aren't counted", async () => {
+    const add = (json: string) => json.replace('"scoreDistribution":[', '"scoreDistribution":[null,{"score":null,"amount":900000},');
+    const { text } = await lookUp({ find: "reviews", name: "frieren", limit: 1 }, withGaps(seeded(), /scoreDistribution/, add));
+    expect(text).toMatch(/Of \d+ scores: 83% gave 9-10/);
+  });
+
   test("a person or character without a name is shown by ID", async () => {
     const person = await lookUp({ find: "person", name: 112215 }, withGaps(seeded(), /characterMedia/, nameless));
     expect(person.isError).toBe(false);
