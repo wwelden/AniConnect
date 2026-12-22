@@ -1,4 +1,4 @@
-import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
+import { maybePrivate, typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
 import { describeEntry, displayTitle, releaseYear, statusLabel, total } from "./logic";
 import { tasteOf } from "./taste";
 import { aboutLines } from "./whatsnext";
@@ -102,7 +102,7 @@ function alike(r: number): string {
 export async function compare(client: AniListClient, viewer: Viewer, type: MediaType, username: string) {
   const [mine, theirs] = await Promise.all([client.getMyList(undefined, type), client.comparisonList(username, type)]);
   const common = mine.filter(
-    (e) => !e.private && theirs.has(e.media.id) && (viewer.displayAdultContent || !e.media.isAdult),
+    (e) => !maybePrivate(e) && theirs.has(e.media.id) && (viewer.displayAdultContent || !e.media.isAdult),
   );
   const planned = common.filter((e) => e.status === "PLANNING" && theirs.get(e.media.id)!.status === "PLANNING");
   const scored = common.filter((e) => e.score && theirs.get(e.media.id)!.score);
@@ -133,7 +133,7 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
   lines.push(`Both planning (${planned.length}): ${names(planned) || "none"}`);
   // What they loved that the user hasn't started: the ones worth asking them about.
   const statusOf = new Map(mine.map((e) => [e.media.id, e.status]));
-  const hidden = new Set(mine.filter((e) => e.private).map((e) => e.media.id));
+  const hidden = new Set(mine.filter(maybePrivate).map((e) => e.media.id));
   const loved = [...theirs.values()]
     .filter((t) => t.media && t.score >= LOVED_SCORE && (viewer.displayAdultContent || !t.media.isAdult))
     .filter((t) => !hidden.has(t.mediaId) && (statusOf.get(t.mediaId) ?? "PLANNING") === "PLANNING")

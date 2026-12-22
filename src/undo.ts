@@ -14,7 +14,8 @@ export interface Snapshot {
   repeat: number;
   notes: string | null;
   /** The settings update_shows changes; also kept so an entry that was removed comes back with them. */
-  private: boolean;
+  /** null when AniList didn't say, so undo never makes a private entry public on a guess. */
+  private: boolean | null;
   hiddenFromStatusLists: boolean;
   customLists: string[];
 }
@@ -61,7 +62,7 @@ export function snapshot(entry: Partial<ListEntry> | null | undefined): Snapshot
     completedAt: date(entry.completedAt),
     repeat: entry.repeat ?? 0,
     notes: entry.notes || null,
-    private: entry.private ?? false,
+    private: entry.private === undefined ? false : entry.private,
     hiddenFromStatusLists: entry.hiddenFromStatusLists ?? false,
     customLists: (entry.customLists ?? [])
       .filter((l) => l.enabled)
@@ -272,7 +273,7 @@ async function undoEntry(
     completedAt: before.completedAt,
     repeat: before.repeat,
     notes: before.notes ?? "",
-    private: before.private,
+    private: before.private ?? undefined,
     hiddenFromStatusLists: before.hiddenFromStatusLists,
     customLists: before.customLists,
   });

@@ -238,3 +238,92 @@ test("clearing any of them on a show that isn't on the list doesn't add it", asy
   }
   expect(fake.writes).toEqual([]);
 });
+
+describe("which season, when none is named", () => {
+  const THIRD = findMedia("Sousou no Frieren 3rd Season").id;
+  const AOT = findMedia("Shingeki no Kyojin").id;
+  const AOT2 = findMedia("Shingeki no Kyojin Season 2").id;
+
+  /** The first season finished, a later one planned. */
+  async function planned(later: number, first: number) {
+    const s = await setup();
+    s.fake.entries.clear();
+    s.fake.seed([{ anime: first, status: "COMPLETED", score: 9 }, { anime: later, status: "PLANNING" }]);
+    return s;
+  }
+
+  for (const [what, item, saved] of [
+    ["a rewatch count", { rewatches: 2 }, { repeat: 2 }],
+    ["a rewatch count and the status", { rewatches: 2, status: "COMPLETED" }, { repeat: 2 }],
+    ["a rewatch count and a finish date", { rewatches: 2, completedAt: "2024-03-22" }, { repeat: 2, completedAt: { year: 2024, month: 3, day: 22 } }],
+    ["private", { private: true }, { private: true }],
+    ["a custom list", { addToLists: ["Comfort Shows"] }, { customLists: ["Comfort Shows"] }],
+    ["a score and a custom list", { score: 10, addToLists: ["Comfort Shows"] }, { scoreRaw: 100, customLists: ["Comfort Shows"] }],
+    ["a score and private", { score: 10, private: true }, { scoreRaw: 100, private: true }],
+  ] as const) {
+    test(`${what} is of the one watched, not the one planned`, async () => {
+      for (const [name, first, later] of [["frieren", FRIEREN, THIRD], ["attack on titan", AOT, AOT2]] as const) {
+        const { update, entry } = await planned(later, first);
+        const before = structuredClone(entry(later));
+        expect((await update({ anime: name, ...item })).isError).toBe(false);
+        expect(entry(first)).toMatchObject({ status: "COMPLETED", ...saved } as object);
+        expect(entry(later)).toEqual(before);
+      }
+    });
+  }
+
+  test("a rewatch count is of the season finished, not the one being watched", async () => {
+    const { update, fake } = await setup();
+    fake.seed([{ anime: "Sousou no Frieren 2nd Season", status: "CURRENT", progress: 3 }]);
+    await update({ anime: "frieren", rewatches: 2 });
+    expect(fake.entries.get(FRIEREN)).toMatchObject({ repeat: 2 });
+    const second = fake.entries.get(findMedia("Sousou no Frieren 2nd Season").id)!;
+    expect(second).toMatchObject({ status: "CURRENT", progress: 3 });
+    expect(second.repeat ?? 0).toBe(0);
+  });
+
+  test("a show that hasn't aired can't have been rewatched", async () => {
+    const { update, fake } = await setup();
+    fake.seed([{ anime: THIRD, status: "PLANNING" }]);
+    expect((await update({ anime: THIRD, rewatches: 2 })).text).toContain("hasn't aired yet, so it can't have been rewatched");
+    expect(fake.writes).toEqual([]);
+  });
+});
+
+describe("an entry AniList won't say is private or not", () => {
+  /** AniList never tells who can see an entry. */
+  async function untold(hidden: boolean) {
+    const fake = new FakeAniList().seed([{ anime: FRIEREN, status: "COMPLETED", score: 9 }]);
+    fake.entries.get(FRIEREN)!.private = hidden;
+    const real = fake.fetch;
+    fake.fetch = async (url, init) => {
+      const res = await real(url, init);
+      return new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res);
+    };
+    const { call } = await connect(fake);
+    return { fake, call };
+  }
+
+  test("isn't listed as one other people can see", async () => {
+    const { call } = await untold(true);
+    expect((await call("search_my_list", { private: false })).text).not.toContain(String(FRIEREN));
+  });
+
+  test("isn't made public by undo", async () => {
+    const { fake, call } = await untold(true);
+    await call("update_shows", { updates: [{ anime: "frieren", private: true, score: 10 }] });
+    expect((await call("undo")).text).toContain("Restored");
+    expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
+  });
+});
+
+test("custom lists whose names differ only in case are kept apart", async () => {
+  const { fake, call } = await setup();
+  fake.customLists.ANIME = ["Watch", "WATCH"];
+  fake.seed([{ anime: BOCCHI, status: "COMPLETED" }]);
+  fake.entries.get(FRIEREN)!.customLists = ["Watch"];
+  fake.entries.get(BOCCHI)!.customLists = ["WATCH"];
+  const r = await call("search_my_list", { customList: "Watch" });
+  expect(r.text).toContain(`[${FRIEREN}]`);
+  expect(r.text).not.toContain(`[${BOCCHI}]`);
+});

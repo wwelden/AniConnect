@@ -7,6 +7,7 @@ import type { ElicitRequestFormParams, ElicitResult } from "@modelcontextprotoco
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
 import {
+  maybePrivate,
   AIRING_PAGES,
   AniListClient,
   CALL_WAIT_MS,
@@ -1247,8 +1248,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           withTags.every((t) => hasTag(e, t, MIN_TAG_RANK)) &&
           // Any rank, as when search_anime leaves tags out.
           !withoutTags.some((t) => hasTag(e, t, 0)) &&
-          (onCustomList === undefined || customListsOf(e).some((l) => l.toLowerCase() === onCustomList.toLowerCase())) &&
-          (args.private === undefined || Boolean(e.private) === args.private) &&
+          (onCustomList === undefined || customListsOf(e).includes(onCustomList)) &&
+          (args.private === undefined || (args.private ? Boolean(e.private) : !maybePrivate(e))) &&
           (!formats || (e.media.format !== null && (formats as string[]).includes(e.media.format))) &&
           (yearFrom === undefined || (year(e.media) ?? 0) >= yearFrom) &&
           (yearTo === undefined || (year(e.media) ?? Number.POSITIVE_INFINITY) <= yearTo),
@@ -1965,6 +1966,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     const byDates: ListStatus = given(u.completedAt) ? "COMPLETED" : given(u.startedAt) ? "CURRENT" : "PLANNING";
     const implied: ListStatus | undefined =
       (bare || plannedOnly) && u.rewatches ? "COMPLETED" : bare && (setsLists || u.private) && (u.score === undefined || byDates !== "PLANNING") ? byDates : undefined;
+    if (implied === "COMPLETED" && u.rewatches && media.status === "NOT_YET_RELEASED") {
+      throw new Error(`${displayTitle(media.title, viewer.titleLanguage)} hasn't aired yet, so it can't have been rewatched. If the user means an earlier season, name it.`);
+    }
     let progress: number | undefined;
     let stepNote = "";
     if (u.watched !== undefined) {
@@ -2208,12 +2212,13 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               throw new Error("Nothing to change: give status, episodes, watched, score, a date, a note, private, a custom list or rewatches.");
             }
             // Adding means season 1 and all of AniList, like add_to_list. A rewatch is of a show
-            // already on the list, never the next season (#35).
+            // already on the list, never the next season (#35). A rewatch count, like a rating, is of
+            // one watched, not the season still planned; so are private and custom lists.
             const intent: Intent = addOnly
               ? "add"
               : counts && u.status !== "REPEATING"
                 ? "progress"
-                : u.status || dated || noted || filed
+                : !u.rewatches && (u.status || dated || noted)
                   ? "status"
                   : "rate";
             const known = typeof u.anime === "number" ? byId.get(u.anime) : undefined;

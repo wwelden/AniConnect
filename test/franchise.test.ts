@@ -312,3 +312,14 @@ describe("every show in the catalog told in several entries", () => {
     }
   });
 });
+
+test("\"the movie\" of a show with several, none listed, asks which", async () => {
+  const fake = new FakeAniList().seed([{ anime: "Kimetsu no Yaiba", status: "COMPLETED" }]);
+  const { call } = await connect(fake);
+  for (const [tool, args] of [["whats_next", {}], ["watch_history", {}]] as const) {
+    const r = await call(tool, { anime: "demon slayer movie", ...args });
+    expect(r.text).toContain("equally well");
+    expect(r.text).not.toContain("first season");
+  }
+  expect(fake.writes).toEqual([]);
+});

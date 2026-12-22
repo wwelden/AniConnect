@@ -755,7 +755,7 @@ async function resolveParsed(
   if (intent !== "add" && typed.length === 1) {
     return { kind: "match", media: typed[0]!.media, why: "its title is written exactly that way" };
   }
-  const { planned, ...picked } = pick(query, intent, pool);
+  const { planned, ...picked } = pick(query, intent, pool, q.hint.movie);
   let r: Resolution = picked;
   if (planned) r = (await nextPlanned(q, planned, source, fetched, language)) ?? r;
   // A season, part or format named ("demon slayer movie") never means the whole show.
@@ -1132,7 +1132,7 @@ type Picked = Resolution & { planned?: Media[] };
 /** Intents for which a tie between planned seasons of one show means the next one to watch (see `nextPlanned`). */
 const NEXT_PLANNED = new Set<Intent>(["progress", "status", "show"]);
 
-function pick(query: string, intent: Intent, pool: Scored[]): Picked {
+function pick(query: string, intent: Intent, pool: Scored[], movie = false): Picked {
   const ranks = STATUS_RANK[intent];
   if (intent === "add") {
     // "Add Frieren" means season 1, unless a later season matches the words clearly better.
@@ -1199,9 +1199,11 @@ function pick(query: string, intent: Intent, pool: Scored[]): Picked {
   // Several equally likely seasons of one franchise, none of them in progress on the list:
   // the earliest is the natural reading ("add Frieren" means season 1; after finishing
   // season 1, "watched episode 2 of Frieren" means season 2).
-  // Not a manga and its light novel, which share a title but are different works.
+  // Not a manga and its light novel, which share a title but are different works, nor one of
+  // several movies when a question asked about "the movie".
   const oneFormat = new Set(tied.map((s) => s.media.format)).size === 1;
-  if ((intent === "add" || status(top.media) === "NONE") && oneFormat && sameFranchise(tied.map((s) => s.media))) {
+  const whichMovie = movie && top.media.format === "MOVIE" && (intent === "show" || intent === "lookup");
+  if ((intent === "add" || status(top.media) === "NONE") && oneFormat && !whichMovie && sameFranchise(tied.map((s) => s.media))) {
     const first = tied[0]!.media;
     const manga = typeOf(first) === "MANGA";
     // Only an episode update means "the next one to watch"; otherwise it's simply the earliest, season 1.

@@ -215,3 +215,20 @@ describe("taste report", () => {
     expect(reads()).toBe(2);
   });
 });
+
+test("a recommendation AniList lost doesn't stop the picks", async () => {
+  const fake = new FakeAniList().seed([{ anime: "Sousou no Frieren", status: "COMPLETED", score: 10 }]);
+  const real = fake.fetch;
+  let lost = 0;
+  fake.fetch = async (url, init) => {
+    const res = await real(url, init);
+    return new Response((await res.text()).replace(/"recommendations":\{"nodes":\[/g, (m) => (lost++, `${m}null,`)).replaceAll("[null,]", "[null]"), res);
+  };
+  const { call } = await connect(fake);
+  for (const args of [{ personalized: true }, { similarTo: "frieren" }]) {
+    lost = 0;
+    const r = await call("search_anime", args);
+    expect(lost).toBeGreaterThan(0);
+    expect(r.isError).toBe(false);
+  }
+});

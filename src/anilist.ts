@@ -674,6 +674,9 @@ type Holey<T> = (T | null | undefined)[] | null | undefined;
 type RawName = Omit<PersonName, "name"> & { name: PersonName["name"] | null };
 type Paged = { pageInfo?: { hasNextPage: boolean | null } | null };
 
+/** Private, or AniList didn't say: not to be treated as one other people can see. */
+export const maybePrivate = (e: { private?: boolean | null }): boolean => e.private === null || Boolean(e.private);
+
 /** The items that are there. */
 const present = <T>(items: Holey<T>): T[] => (items ?? []).filter((x): x is T => x != null);
 /** Someone whose name AniList leaves out is still listed, by ID. */
@@ -1187,7 +1190,7 @@ export class AniListClient {
       }`,
       { ids, type },
     );
-    return new Map(data.Page.media.map((m) => [m.id, m.recommendations.nodes]));
+    return new Map(data.Page.media.map((m) => [m.id, present(m.recommendations?.nodes)]));
   }
 
   /**
@@ -1264,7 +1267,7 @@ export class AniListClient {
       relatedIds: data.Media.relations.edges
         .filter((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER")
         .map((e) => e.node.id),
-      recommendations: data.Media.recommendations.nodes,
+      recommendations: present(data.Media.recommendations?.nodes),
     };
   }
 
@@ -1507,7 +1510,7 @@ export class AniListClient {
 
   /** Compare only visible entries. Never request another user's notes or custom list names. */
   async comparisonList(userName: string, type: MediaType): Promise<Map<number, ComparedEntry>> {
-    type Row = ComparedEntry & { private: boolean };
+    type Row = ComparedEntry & { private: boolean | null };
     const { MediaListCollection: collection } = await this.request<{
       MediaListCollection: { lists: { entries: Row[] }[]; hasNextChunk: boolean } | null;
     }>(`query ($userName: String, $type: MediaType) {
@@ -1526,7 +1529,7 @@ export class AniListClient {
     });
     if (!collection) throw new Error("No visible list for that AniList username.");
     if (collection.hasNextChunk) throw new Error("AniList returned a partial list. Can't compare reliably.");
-    return new Map(collection.lists.flatMap(l => l.entries).filter(e => !e.private).map(e => [e.mediaId, e]));
+    return new Map(collection.lists.flatMap(l => l.entries).filter(e => !maybePrivate(e)).map(e => [e.mediaId, e]));
   }
 
   private async fetchMyList(type: MediaType): Promise<Map<number, ListItem>> {
