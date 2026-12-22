@@ -32,7 +32,13 @@ export interface AnimeSource {
 
 export type Resolution =
   | { kind: "match"; media: Media; why: string }
-  | { kind: "ambiguous"; candidates: Media[]; why: string }
+  | {
+      kind: "ambiguous";
+      candidates: Media[];
+      why: string;
+      /** Every show that tied, when a plain name (no season named) left several equally likely; `candidates` may be cut short. */
+      tied?: Media[];
+    }
   | { kind: "none"; why: string; hidden?: boolean };
 
 export interface SeasonHint {
@@ -743,6 +749,11 @@ async function resolveParsed(
   const { planned, ...picked } = pick(query, intent, pool);
   let r: Resolution = picked;
   if (planned) r = (await nextPlanned(q, planned, source, fetched, language)) ?? r;
+  // Only asking about a show whose seasons are all watched: the furthest one says what's next.
+  if (r.kind === "ambiguous" && intent === "show" && r.tied?.every((m) => status(m) === "COMPLETED")) {
+    const last = (await listedSeasons(r.tied, source))?.filter((m) => isSeries(m) && status(m) === "COMPLETED").at(-1);
+    if (last) r = { kind: "match", media: last, why: "it's the latest season you've completed" };
+  }
   return r.kind === "match" ? keepNamedShow(query, q, intent, r, pool, source, fetched) : r;
 }
 
@@ -874,6 +885,23 @@ async function showOf(named: Media[], lookup: ReturnType<typeof relationLookup>,
     frontier = next;
   }
   return show;
+}
+
+/**
+ * For a question about a show whose seasons tie (nothing is changed, so nothing can go to the
+ * wrong one): every entry of it on the user's list, movies included, in the order they aired.
+ * Undefined when the tied anime aren't all one show, joined by sequels, or aren't all listed.
+ * Costs one request, or two for a show with a long gap between the seasons listed.
+ */
+export async function listedSeasons(tied: Media[], source: AnimeSource): Promise<Media[] | undefined> {
+  if (tied.length < 2 || tied.some((m) => !m.mediaListEntry || typeOf(m) !== "ANIME")) return undefined;
+  const list = await source.listMedia();
+  const lookup = relationLookup(source, list);
+  await lookup.load(tied.map((m) => m.id));
+  const show = await showOf([tied[0]!], lookup);
+  const members = new Set(show?.map((m) => m.id));
+  if (!tied.every((m) => members.has(m.id))) return undefined;
+  return list.filter((m) => members.has(m.id)).sort((a, b) => dateKey(a) - dateKey(b));
 }
 
 /**
@@ -1054,6 +1082,7 @@ function pick(query: string, intent: Intent, pool: Scored[]): Picked {
         kind: "ambiguous",
         candidates: alike.slice(0, MAX_CANDIDATES).map((s) => s.media),
         why: `"${query}" matches ${alike.length} shows equally well.`,
+        tied: alike.map((s) => s.media),
         // Titles that don't start alike may still be seasons of one show; not when formats differ.
         ...(planned && alike.length === tied.length && { planned }),
       };
@@ -1089,6 +1118,7 @@ function pick(query: string, intent: Intent, pool: Scored[]): Picked {
     kind: "ambiguous",
     candidates: tied.slice(0, MAX_CANDIDATES).map((s) => s.media),
     why: `"${query}" matches ${tied.length} shows equally well.`,
+    tied: tied.map((s) => s.media),
     ...(planned && { planned }),
   };
 }

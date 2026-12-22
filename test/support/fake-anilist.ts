@@ -481,7 +481,7 @@ resolveFields("Page", {
   mediaList: (page: PageValue, args, ctx) =>
     paginate(page, sortEntries([...ctx.fake.entries.values()].filter(entryFilter(args, ctx)), args.sort)),
   activities: (page: PageValue, args, ctx) => {
-    const known = new Set(["isFollowing", "userId", "mediaId", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
+    const known = new Set(["isFollowing", "userId", "mediaId", "mediaId_in", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
     for (const [name, value] of Object.entries(args)) if (value != null && !known.has(name)) ctx.fake.unmodeled.add(`Activity(${name})`);
     // MEDIA_LIST is either kind of list update.
     const listTypes = (a: StoredActivity) => [a.type ?? "ANIME_LIST", "MEDIA_LIST"];
@@ -490,6 +490,7 @@ resolveFields("Page", {
         Boolean(a.friend) === Boolean(args.isFollowing) &&
         (args.userId == null || args.userId === VIEWER_ID) &&
         (args.mediaId == null || a.mediaId === args.mediaId) &&
+        (args.mediaId_in == null || args.mediaId_in.includes(a.mediaId)) &&
         (args.type == null || listTypes(a).includes(args.type)) &&
         (args.type_in == null || args.type_in.some((t: string) => listTypes(a).includes(t))) &&
         (args.createdAt_greater == null || a.createdAt > args.createdAt_greater) &&

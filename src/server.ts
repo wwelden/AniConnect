@@ -62,6 +62,7 @@ import {
 import {
   candidateLabel,
   describeCandidates,
+  listedSeasons,
   MANGA_WORDS,
   matchScore,
   memo,
@@ -331,7 +332,8 @@ async function pick(
  * for a typo, so it may not be the show the user meant.
  */
 /** `byId`: found by its AniList ID (a number, a link or a digit string), not by name. */
-type Found = { media: Media; note: string; fresh?: boolean; loose?: boolean; byId?: boolean };
+/** `seasons`: the whole show, when the call takes one and the name didn't say which season (see `TargetOptions.seasons`). */
+type Found = { media: Media; note: string; fresh?: boolean; loose?: boolean; byId?: boolean; seasons?: Media[] };
 
 /**
  * Whether a show's titles match a name only allowing for a typo, by every reading of the name.
@@ -354,6 +356,8 @@ interface TargetOptions {
   changes?: boolean;
   /** Tried when `intent` finds nothing, e.g. "remove" (the list alone) then all of AniList. */
   fallback?: Intent;
+  /** The call can take every season on the user's list at once, so seasons of one show that tie needn't be asked about. */
+  seasons?: boolean;
   /** Asks the user directly to pick between ambiguous shows, when the client can. */
   ask?: Ask;
   /** The type the call named (see namedType). Unset means anime, with a look at the manga list (see `MANGA_CHECK`). */
@@ -480,7 +484,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
     // No type named, and the anime matched isn't on the user's list (or none matched): the user may
     // mean a manga they're reading. One request, for the manga list, and only then.
     const anime = r.kind === "match" ? [r.media] : r.kind === "ambiguous" ? r.candidates : [];
-    if (!type && (MANGA_CHECK.has(intent) || (intent === "show" && r.kind === "none")) && anime.every((m) => !m.mediaListEntry)) {
+    if (!type && (MANGA_CHECK.has(intent) || (!changes && r.kind === "none")) && anime.every((m) => !m.mediaListEntry)) {
       const manga = await onMangaList(client, input, titleLanguage);
       if (manga.length && anime.length) {
         r = {
@@ -508,6 +512,11 @@ async function target(client: AniListClient, input: string | number, intent: Int
     };
   }
   if (r.kind === "ambiguous") {
+    const seasons = options.seasons && r.tied ? await listedSeasons(r.tied, source) : undefined;
+    if (seasons) {
+      const titles = seasons.map((m) => displayTitle(m.title, titleLanguage)).join("; ");
+      return { media: seasons.at(-1)!, seasons, note: `Matched "${input}" to the ${seasons.length} entries of it on your list: ${titles}.\n` };
+    }
     options.metrics?.ambiguity();
     const picked = ask && (await pick(ask, r.why, r.candidates, titleLanguage));
     if (picked && "media" in picked) {
@@ -1236,6 +1245,12 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       if (order && anime === undefined) throw new Error("Pass a title in anime for franchise order.");
       const kind = namedType(type) ?? (anime !== undefined ? typeInName(anime) : undefined);
       if (anime === undefined && kind === "MANGA") return text(await reading(client, await client.getViewer(), undefined, all));
+      if (order && anime !== undefined) {
+        // The order is the same whichever season is named, so a plain name is its first ("add"), never a question.
+        const source = memo(clientSource(client, {}, kind));
+        const { media, note } = await find(anime, "add", { source, changes: false, type: kind });
+        return text(note + (await franchise(client, await client.getViewer(), media)));
+      }
       const { zone, note: zoneNote } = await readZone(timeZone);
       const at = now();
       // Streaming links and what a show is about are only wanted for one show, so only that path's lookups fetch them.
@@ -1248,7 +1263,6 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         // "show" ranks everything on the list above the rest of AniList, so a finished
         // show is described (with its next season) rather than a similarly named one.
         const { media, note } = await find(anime, "show", { source, changes: false, type: kind });
-        if (order) return text(note + await franchise(client, await client.getViewer(), media));
         if (typeOf(media) === "MANGA") return text(note + await reading(client, await client.getViewer(), media));
         const show =
           media.relations && media.externalLinks !== undefined
@@ -1312,7 +1326,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       // rest of AniList only for a title with a mark the listed one lacks, R1.13): one request (R5.2). A show removed from the list still
       // has history in the feed, so a name the list doesn't have is looked up on AniList.
       const show =
-        anime === undefined ? undefined : await find(anime, "remove", { changes: false, fallback: "lookup", type: namedType(type) });
+        anime === undefined ? undefined : await find(anime, "remove", { changes: false, fallback: "lookup", seasons: true, type: namedType(type) });
+      const shows = show && (show.seasons ?? [show.media]);
       const { titleLanguage } = await client.getViewer(); // cached: getMyActivity needs it too
       const kind = show ? typeOf(show.media) : namedType(type) ?? "ANIME";
       // Up to HISTORY_PAGES feed pages (HISTORY_MAX_PAGES after a list import), and for
@@ -1324,7 +1339,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           type: kind,
           from: range.start > 0 ? Math.floor(range.start / 1000) : undefined,
           to: Math.ceil(range.end / 1000),
-          mediaId: show?.media.id,
+          mediaIds: shows?.map((m) => m.id),
           pages: following ? 1 : HISTORY_PAGES,
           maxPages: following ? 1 : HISTORY_MAX_PAGES,
           light: isPlanAdd,
@@ -1337,13 +1352,13 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         range,
         now: at,
         timeZone: zone,
-        show: show && displayTitle(show.media.title, titleLanguage),
+        show: show && (show.seasons ? `all ${show.seasons.length} entries of "${anime}"` : displayTitle(show.media.title, titleLanguage)),
         truncated: hasNextPage,
         language: titleLanguage,
         zoneNote,
       };
       const body = finished
-        ? formatFinished(show ? list.filter((e) => e.media.id === show.media.id) : list, activities, options)
+        ? formatFinished(shows ? list.filter((e) => shows.some((m) => m.id === e.media.id)) : list, activities, options)
         : formatHistory(activities, options);
       return text(`${show?.note ?? ""}${body}`);
     }),

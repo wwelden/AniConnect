@@ -1241,7 +1241,8 @@ export class AniListClient {
     type?: MediaType;
     from?: number;
     to?: number;
-    mediaId?: number;
+    /** Only these shows' updates. */
+    mediaIds?: number[];
     pages?: number;
     maxPages?: number;
     light?: (a: ListActivity) => boolean;
@@ -1262,11 +1263,11 @@ export class AniListClient {
       const data = await this.request<{
         Page: { pageInfo: { hasNextPage: boolean }; activities: (ListActivity | Record<string, never>)[] };
       }>(
-        `query (${options.following ? "" : "$userId: Int,"} $mediaId: Int, $from: Int, $to: Int, $page: Int) {
+        `query (${options.following ? "" : "$userId: Int,"} $mediaIds: [Int], $from: Int, $to: Int, $page: Int) {
         Page(page: $page, perPage: 50) {
           pageInfo { hasNextPage }
           activities(
-            ${options.following ? "isFollowing: true" : "userId: $userId"}, mediaId: $mediaId, type: ${options.type === "MANGA" ? "MANGA_LIST" : "ANIME_LIST"}, sort: ID_DESC,
+            ${options.following ? "isFollowing: true" : "userId: $userId"}, mediaId_in: $mediaIds, type: ${options.type === "MANGA" ? "MANGA_LIST" : "ANIME_LIST"}, sort: ID_DESC,
             createdAt_greater: $from, createdAt_lesser: $to
           ) {
             ... on ListActivity {
@@ -1279,7 +1280,7 @@ export class AniListClient {
       }`,
         {
           userId: options.following ? undefined : viewer.id,
-          mediaId: options.mediaId,
+          mediaIds: options.mediaIds,
           // AniList's bounds are exclusive on both ends.
           from: options.from !== undefined ? options.from - 1 : undefined,
           to: options.to,
