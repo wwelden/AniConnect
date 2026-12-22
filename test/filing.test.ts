@@ -133,6 +133,19 @@ describe("private", () => {
     expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toContain("AniList didn't make it private");
   });
 
+  test("and when AniList doesn't say who can see it", async () => {
+    const { fake } = await setup();
+    const answer = fake.fetch;
+    fake.fetch = async (url, init) => {
+      const res = await answer(url, init);
+      return /SaveMediaListEntry/.test(String(init.body)) ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
+    };
+    // Connected again, so the client reads through this.
+    const { call } = await connect(fake);
+    expect((await call("update_shows", { updates: [{ anime: "frieren", private: false, score: 10 }] })).text).toContain("AniList didn't say who can see it now");
+    expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toContain("AniList didn't say who can see it now");
+  });
+
   test("add_to_list adds a show hidden from the start", async () => {
     const { call, entry } = await setup();
     expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toMatch(/Plan to watch, .*, private/);

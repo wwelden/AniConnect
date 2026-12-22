@@ -65,6 +65,7 @@ import {
 import {
   candidateLabel,
   describeCandidates,
+  type ListedShow,
   listedSeasons,
   wholeShow,
   MANGA_WORDS,
@@ -527,12 +528,13 @@ async function target(client: AniListClient, input: string | number, intent: Int
       }
     }
   }
-  const whole = (seasons: Media[]): Found => {
+  const whole = ({ entries: seasons, partial }: ListedShow): Found => {
     const titles = seasons.map((m) => displayTitle(m.title, titleLanguage)).join("; ");
-    return { media: seasons.at(-1)!, seasons, note: `Matched "${input}" to the ${seasons.length} entries of it on your list: ${titles}.\n` };
+    const which = partial ? `${seasons.length} entries of it on your list (it's a long one, so there may be more)` : `the ${seasons.length} entries of it on your list`;
+    return { media: seasons.at(-1)!, seasons, note: `Matched "${input}" to ${which}: ${titles}.\n` };
   };
   if (r.kind === "match") {
-    const seasons = options.seasons && r.plain ? await wholeShow(r.media, source) : undefined;
+    const seasons = options.seasons && r.plain ? await wholeShow(r.media, r.plain, source) : undefined;
     if (seasons) return whole(seasons);
     return {
       media: r.media,
@@ -541,7 +543,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
     };
   }
   if (r.kind === "ambiguous") {
-    const seasons = options.seasons && r.tied ? await listedSeasons(r.tied, source) : undefined;
+    const seasons = options.seasons && r.tied && r.plain ? await listedSeasons(r.tied, r.plain, source) : undefined;
     if (seasons) return whole(seasons);
     options.metrics?.ambiguity();
     const picked = ask && (await pick(ask, r.why, r.candidates, titleLanguage));
@@ -657,6 +659,7 @@ function customListName(viewer: Viewer, type: MediaType, name: string): string {
 
 /** Said when AniList saves an entry without the change of who can see it. */
 function privacyKept(saved: { private?: boolean | null }): string {
+  if (saved.private == null) return "AniList didn't say who can see it now: check it on anilist.co";
   return saved.private ? "AniList didn't make it visible: it's still private" : "AniList didn't make it private: other people can still see it";
 }
 
@@ -1169,7 +1172,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         type: z.enum(["anime", "manga"]).optional().describe('"manga" for the user\'s manga list; default anime'),
         report: z.enum(["stats", "taste"]).optional(),
         recapYear: z.number().int().min(1900).max(2100).optional().describe("Summarize titles by the year you finished them"),
-        compareWith: z.string().trim().min(1).max(100).optional().describe("AniList username for a read-only comparison"),
+        compareWith: z.string().trim().min(1).max(100).optional().describe("Compare with this user, read-only: their AniList username, or the name the user gave (tried as one)"),
         query: z.string().optional().describe("Words that must all appear in the title"),
         status: status.optional(),
         unrated: z.boolean().optional().describe("Only shows without a score (Completed or Rewatching unless `status` is given)"),
@@ -1604,7 +1607,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         const saved = await client.saveEntry({ mediaId: media.id, ...plan, private: hide });
         journal.record("add_to_list", [change(media, null, saved)]);
         return text(
-          `${note}Added: ${entryThen(describeEntry(saved.media, saved, viewer), `${planDates(plan, viewer)}${completedNote(media, status, saved.progress)}${hide !== undefined && hide !== Boolean(saved.private) ? ` ${privacyKept(saved)}.` : ""}`)}`,
+          `${note}Added: ${entryThen(describeEntry(saved.media, saved, viewer), `${planDates(plan, viewer)}${completedNote(media, status, saved.progress)}${hide !== undefined && hide !== saved.private ? ` ${privacyKept(saved)}.` : ""}`)}`,
         );
       });
     }),
@@ -2052,7 +2055,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       u.completedAt !== undefined && `finish date ${showDate(entry?.completedAt)} -> ${showDate(next.completedAt)}`,
       u.rewatches !== undefined && `${typeOf(media) === "MANGA" ? "rereads" : "rewatches"} ${entry?.repeat ?? 0} -> ${next.repeat ?? 0}`,
       u.private !== undefined &&
-        (u.private !== Boolean(next.private)
+        (u.private !== next.private
           ? privacyKept(next)
           : Boolean(entry?.private) === Boolean(next.private) ? (next.private ? "already private" : "already not private") : next.private ? "now private" : "no longer private"),
       kept(add, true).length > 0 && `on custom list ${quoted(kept(add, true))}`,

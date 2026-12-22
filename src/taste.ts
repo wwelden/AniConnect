@@ -290,7 +290,13 @@ export async function picks(
   }
   for (const m of browsed.media) candidate(m);
   const candidates = [...pool.values()];
-  if (!candidates.length) return "No new matches in the sampled titles. Try different genres.";
+  const missing = [
+    loved.length > 0 && !recommended && "what fans of their favorites recommend",
+    started && !tags && "their taste in tags",
+  ].filter(Boolean);
+  const without = (did: string) =>
+    missing.length ? [`${did} without ${missing.join(" or ")}: AniList didn't answer for ${missing.length > 1 ? "them" : "that"}. Try again in a minute for better picks.`] : [];
+  if (!candidates.length) return ["No new matches in the sampled titles. Try different genres.", ...without("Looked")].join(" ");
 
   // A show's fit is the average over its genres, not the sum: having many genres isn't a match.
   const genreValue = new Map(taste.genres.map((g) => [g.name, g.value]));
@@ -345,13 +351,9 @@ export async function picks(
     );
   };
   const personal = loved.length > 0 || Boolean(favorite);
-  const missing = [
-    loved.length > 0 && !recommended && "what fans of their favorites recommend",
-    started && !tags && "their taste in tags",
-  ].filter(Boolean);
   return [
     personal ? "Picks based on your ratings, progress and drops, best first:" : "Popular picks, as there's no taste history to go on yet:",
     ...shown.map((c) => `${describeEntry(c.media, null, viewer)} · ${reason(c)}${c.media.averageScore ? `, AniList ${c.media.averageScore}%` : ""}`),
-    ...(missing.length ? [`Picked without ${missing.join(" or ")}: AniList didn't answer for ${missing.length > 1 ? "them" : "that"}. Try again in a minute for better picks.`] : []),
+    ...without("Picked"),
   ].join("\n");
 }

@@ -111,11 +111,64 @@ describe("what's next for a show watched in seasons", () => {
     }
   });
 
+  test("a movie watched since carries it on to the season after", async () => {
+    for (const id of [142329, 145139, 166240]) fake.entries.delete(id);
+    const r = await call("whats_next", { anime: "demon slayer" });
+    expect(r.text).toContain("it's the latest of it you've completed");
+    expect(r.text).toContain("Comes next: [142329]");
+  });
+
+  test("also after a later season", async () => {
+    fake.seed([{ anime: 11757, status: "COMPLETED" }, { anime: 20594, status: "COMPLETED" }, { anime: 21403, status: "COMPLETED" }]);
+    expect((await call("whats_next", { anime: "sword art online" })).text).toContain("Comes next: [100182]");
+  });
+
+  test("a season not watched comes before what follows a movie", async () => {
+    for (const id of [112151, 145139, 166240, 142329]) fake.entries.delete(id);
+    // Only the first season: the arc is next, whether as the movie or the series.
+    expect((await call("whats_next", { anime: "demon slayer" })).text).toContain("Comes next: [129874]");
+  });
+
+  for (const status of ["PAUSED", "DROPPED"] as const) {
+    test(`the furthest one ${status.toLowerCase()}, also when season 1's title is the name exactly`, async () => {
+      fake.seed([{ anime: 16498, status, progress: 3 }, { anime: 20958, status, progress: 2 }]);
+      const r = await call("whats_next", { anime: "Attack on Titan" });
+      expect(r.text).toContain("the latest of its seasons on your list with that status");
+      expect(r.text).toContain("[20958]");
+    });
+  }
+
   test("or when they're all on hold", async () => {
     for (const e of fake.entries.values()) Object.assign(e, { status: "PAUSED", progress: 2 });
     const r = await call("whats_next", { anime: "demon slayer" });
     expect(r.isError).toBe(false);
     expect(r.text).toContain("the latest of its seasons on your list with that status");
+  });
+
+  test("two seasons being watched is still a question", async () => {
+    for (const id of [142329, 145139]) Object.assign(fake.entries.get(id)!, { status: "CURRENT", progress: 2 });
+    expect((await call("whats_next", { anime: "demon slayer" })).text).toContain("Ask the user which one they mean");
+  });
+
+  test("a season named by its own title is that one, though it's the first listed", async () => {
+    for (const id of [101922, 112151]) fake.entries.delete(id);
+    const name = "demon slayer entertainment district arc";
+    expect((await call("whats_next", { anime: name })).text).toMatch(/^Matched .+\n.+ \[142329\]$/m);
+    expect((await call("watch_history", { anime: name })).text).not.toContain("entries of it");
+  });
+
+  test("a show with a short name is found whole too", async () => {
+    const { catalog } = await import("./support/fake-anilist");
+    const shows = [[101922, "Given"], [112151, "Given Film"], [142329, "Given 2"]] as const;
+    const before = shows.map(([id]) => ({ ...catalog.find((m) => m.id === id)! }));
+    for (const [id, name] of shows) Object.assign(catalog.find((m) => m.id === id)!, { title: { romaji: name, english: name, native: null }, synonyms: [] });
+    for (const id of [145139, 166240]) fake.entries.delete(id);
+    try {
+      expect((await call("whats_next", { anime: "given" })).text).toContain("[142329]");
+      expect((await call("watch_history", { anime: "given" })).text).toContain("the 3 entries of it on your list");
+    } finally {
+      for (const m of before) Object.assign(catalog.find((c) => c.id === m.id)!, m);
+    }
   });
 
   test("asks when they are different shows", async () => {
@@ -156,6 +209,35 @@ describe("history of a show watched in seasons", () => {
     expect(r.text).toContain("the 2 entries of it on your list");
     expect(r.text).toContain("Mugen Train");
     expect((await call("watch_history", { anime: "demon slayer mugen train" })).text.match(/: completed$/gm)).toHaveLength(1);
+  });
+
+  test("everything of it listed is found, past the seasons the name ties on", async () => {
+    fake.seed([178788, 195200, 195201].map((anime) => ({ anime, status: "PLANNING" as const })));
+    expect((await call("watch_history", { anime: "demon slayer" })).text).toContain("the 8 entries of it on your list");
+  });
+
+  test("also past seasons that aren't listed", async () => {
+    fake.seed([{ anime: 20464, status: "COMPLETED" }, { anime: 20992, status: "COMPLETED" }, { anime: 153658, status: "COMPLETED" }]);
+    expect((await call("watch_history", { anime: "haikyuu" })).text).toContain("the 3 entries of it on your list");
+  });
+
+  test("also when the first season is in another format than the one matched", async () => {
+    const { catalog } = await import("./support/fake-anilist");
+    const first = catalog.find((m) => m.id === 101922)!;
+    for (const id of [112151, 145139, 166240]) fake.entries.delete(id);
+    first.format = "ONA";
+    try {
+      expect((await call("watch_history", { anime: "demon slayer" })).text).toContain("the 2 entries of it on your list");
+    } finally {
+      first.format = "TV";
+    }
+  });
+
+  test("a name only later seasons have means those", async () => {
+    fake.seed([16498, 110277, 131681].map((anime) => ({ anime, status: "COMPLETED" as const })));
+    expect((await call("watch_history", { anime: "attack on titan final season" })).text).toContain(
+      "the 2 entries of it on your list: Attack on Titan Final Season; Attack on Titan Final Season Part 2.",
+    );
   });
 
   test("a season planned that hasn't aired doesn't make it a question", async () => {

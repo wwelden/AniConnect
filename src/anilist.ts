@@ -669,14 +669,27 @@ const ENTRY_FIELDS = `
 /** What a list of someone's titles needs of each: enough to describe it with the user's entry. */
 const CREDIT_MEDIA = `${MEDIA_FIELDS} isAdult mediaListEntry { ${ENTRY_FIELDS} }`;
 
+/** A list as AniList's schema lets it come: missing, or with missing items. */
+type Holey<T> = (T | null | undefined)[] | null | undefined;
+type RawName = Omit<PersonName, "name"> & { name: PersonName["name"] | null };
+type Paged = { pageInfo?: { hasNextPage: boolean | null } | null };
+
+/** The items that are there. */
+const present = <T>(items: Holey<T>): T[] => (items ?? []).filter((x): x is T => x != null);
+/** Someone whose name AniList leaves out is still listed, by ID. */
+const withName = <T extends RawName>(p: T): T & PersonName => ({ ...p, name: p.name ?? { full: null } });
+/** The edges that lead to someone. */
+const peopleEdges = <E extends { node: RawName | null }>(edges: Holey<E>) =>
+  present(edges).flatMap((e) => (e.node ? [{ ...e, node: withName(e.node) }] : []));
+
 type CreditEdge = {
   node: Media | null;
   staffRole?: string | null;
   characterRole?: string | null;
-  characters?: ({ name: { full: string | null } } | null)[] | null;
-  voiceActors?: PersonName[] | null;
+  characters?: Holey<{ name: { full: string | null } | null }>;
+  voiceActors?: Holey<RawName>;
 };
-type CreditConnection = { pageInfo?: { hasNextPage: boolean | null } | null; edges: CreditEdge[] } | null;
+type CreditConnection = (Paged & { edges: Holey<CreditEdge> }) | null;
 
 /**
  * One kind of someone's titles, twice: a page of all of them, and the same page of the ones on the user's list.
@@ -690,7 +703,7 @@ function creditFields(name: string, field: string, args: string, edge: string): 
 function readCredits(source: Record<string, unknown>, name: string, as: (e: CreditEdge) => (string | null)[]): Credits {
   const all = source[name] as CreditConnection;
   const mine = source[`${name}Mine`] as CreditConnection;
-  const read = (c: CreditConnection) => (c?.edges ?? []).map((e) => ({ media: e.node, as: as(e) }));
+  const read = (c: CreditConnection) => present(c?.edges).map((e) => ({ media: e.node, as: as(e) }));
   return { all: read(all), mine: read(mine), hasNextPage: Boolean(all?.pageInfo?.hasNextPage || mine?.pageInfo?.hasNextPage) };
 }
 
@@ -1257,7 +1270,7 @@ export class AniListClient {
 
   /** A show's characters, main ones first, with who voices each in one language. */
   async castOf(mediaId: number, language: VoiceLanguage, perPage: number, page: number): Promise<{ edges: CastEdge[]; hasNextPage: boolean }> {
-    const { Media: m } = await this.request<{ Media: { characters: { pageInfo: { hasNextPage: boolean | null }; edges: CastEdge[] } } }>(
+    const { Media: m } = await this.request<{ Media: { characters: (Paged & { edges: Holey<{ role: string | null; node: RawName | null; voiceActors: Holey<RawName> }> }) | null } }>(
       `query ($id: Int, $language: StaffLanguage, $page: Int, $perPage: Int) {
         Media(id: $id) {
           characters(sort: [ROLE, RELEVANCE], page: $page, perPage: $perPage) {
@@ -1268,15 +1281,16 @@ export class AniListClient {
       }`,
       { id: mediaId, language, page, perPage },
     );
-    return { edges: m.characters.edges, hasNextPage: Boolean(m.characters.pageInfo.hasNextPage) };
+    const edges = peopleEdges(m.characters?.edges).map((e) => ({ ...e, voiceActors: present(e.voiceActors).map(withName) }));
+    return { edges, hasNextPage: Boolean(m.characters?.pageInfo?.hasNextPage) };
   }
 
   /** A show's staff, most relevant first, and its studios (the animators and the producers). */
   async staffOf(mediaId: number, perPage: number, page: number) {
     const { Media: m } = await this.request<{
       Media: {
-        staff: { pageInfo: { hasNextPage: boolean | null }; edges: { role: string | null; node: PersonName }[] };
-        studios: { edges: { isMain: boolean; node: { id: number; name: string } }[] };
+        staff: (Paged & { edges: Holey<{ role: string | null; node: RawName | null }> }) | null;
+        studios: { edges: Holey<{ isMain: boolean; node: { id: number; name: string } | null }> } | null;
       };
     }>(
       `query ($id: Int, $page: Int, $perPage: Int) {
@@ -1290,7 +1304,8 @@ export class AniListClient {
       }`,
       { id: mediaId, page, perPage },
     );
-    return { edges: m.staff.edges, studios: m.studios.edges, hasNextPage: Boolean(m.staff.pageInfo.hasNextPage) };
+    const studios = present(m.studios?.edges).flatMap((e) => (e.node ? [{ ...e, node: e.node }] : []));
+    return { edges: peopleEdges(m.staff?.edges), studios, hasNextPage: Boolean(m.staff?.pageInfo?.hasNextPage) };
   }
 
   /** A show's reviews, most upvoted first, and how its scores spread. Reviewers aren't asked for. */
@@ -1298,8 +1313,8 @@ export class AniListClient {
     const { Media: m } = await this.request<{
       Media: {
         averageScore: number | null;
-        stats: { scoreDistribution: { score: number; amount: number }[] | null } | null;
-        reviews: { pageInfo: { hasNextPage: boolean | null }; nodes: Review[] };
+        stats: { scoreDistribution: Holey<{ score: number | null; amount: number | null }> } | null;
+        reviews: (Paged & { nodes: Holey<Review> }) | null;
       };
     }>(
       `query ($id: Int, $page: Int, $perPage: Int) {
@@ -1316,15 +1331,15 @@ export class AniListClient {
     );
     return {
       averageScore: m.averageScore,
-      distribution: m.stats?.scoreDistribution ?? [],
-      reviews: m.reviews.nodes,
-      hasNextPage: Boolean(m.reviews.pageInfo.hasNextPage),
+      distribution: present(m.stats?.scoreDistribution).map((d) => ({ score: d.score ?? 0, amount: d.amount ?? 0 })),
+      reviews: present(m.reviews?.nodes),
+      hasNextPage: Boolean(m.reviews?.pageInfo?.hasNextPage),
     };
   }
 
   /** People (voice actors, directors, authors) by name or ID, with their roles and other work: one request. */
   async people(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<PersonDetail[]> {
-    const data = await this.request<{ Page: { staff: (Omit<PersonDetail, "roles" | "work"> & Record<string, unknown>)[] } }>(
+    const data = await this.request<{ Page: { staff: Holey<Omit<PersonDetail, "roles" | "work"> & Record<string, unknown>> } }>(
       `query (${CREDIT_PARAMS}) {
         Page(perPage: 5) {
           staff(search: $search, id: $id, sort: [SEARCH_MATCH]) {
@@ -1336,16 +1351,16 @@ export class AniListClient {
       }`,
       { ...by, sort: [sort], page, perPage },
     );
-    return data.Page.staff.map((p) => ({
-      ...p,
-      roles: readCredits(p, "roles", (e) => (e.characters ?? []).map((c) => c?.name.full ?? null)),
+    return present(data.Page.staff).map((p) => ({
+      ...withName(p),
+      roles: readCredits(p, "roles", (e) => present(e.characters).map((c) => c.name?.full ?? null)),
       work: readCredits(p, "work", (e) => [e.staffRole ?? null]),
     }));
   }
 
   /** Characters by name or ID, with what they appear in and who voices them there: one request. */
   async characters(by: NameOrId, { sort, perPage, page, language }: CreditPage): Promise<CharacterDetail[]> {
-    const data = await this.request<{ Page: { characters: (Omit<CharacterDetail, "appearances" | "voiceActors"> & Record<string, unknown>)[] } }>(
+    const data = await this.request<{ Page: { characters: Holey<Omit<CharacterDetail, "appearances" | "voiceActors"> & Record<string, unknown>> } }>(
       `query (${CREDIT_PARAMS}, $language: StaffLanguage) {
         Page(perPage: 5) {
           characters(search: $search, id: $id, sort: [SEARCH_MATCH]) {
@@ -1356,16 +1371,16 @@ export class AniListClient {
       }`,
       { ...by, sort: [sort], page, perPage, language },
     );
-    return data.Page.characters.map((c) => ({
-      ...c,
-      voiceActors: [c.titlesMine, c.titles].flatMap((t) => (t as CreditConnection)?.edges ?? []).flatMap((e) => e.voiceActors ?? []).filter(Boolean),
+    return present(data.Page.characters).map((c) => ({
+      ...withName(c),
+      voiceActors: [c.titlesMine, c.titles].flatMap((t) => present((t as CreditConnection)?.edges)).flatMap((e) => present(e.voiceActors)).map(withName),
       appearances: readCredits(c, "titles", (e) => [e.characterRole?.toLowerCase() ?? null]),
     }));
   }
 
   /** Studios by name or ID, with what they animated (or, for one that doesn't animate, produced): one request. */
   async studios(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<StudioDetail[]> {
-    const data = await this.request<{ Page: { studios: (Omit<StudioDetail, "titles"> & Record<string, unknown>)[] } }>(
+    const data = await this.request<{ Page: { studios: Holey<Omit<StudioDetail, "titles"> & Record<string, unknown>> } }>(
       `query (${CREDIT_PARAMS}) {
         Page(perPage: 5) {
           studios(search: $search, id: $id, sort: [SEARCH_MATCH]) {
@@ -1377,7 +1392,7 @@ export class AniListClient {
       }`,
       { ...by, sort: [sort], page, perPage },
     );
-    return data.Page.studios.map((s) => ({ ...s, titles: readCredits(s, s.isAnimationStudio ? "animated" : "produced", () => []) }));
+    return present(data.Page.studios).map((s) => ({ ...s, titles: readCredits(s, s.isAnimationStudio ? "animated" : "produced", () => []) }));
   }
 
   /** People or characters who share one of a name's words (its three longest), for a name AniList spells differently. */
@@ -1385,14 +1400,14 @@ export class AniListClient {
     const words = [...new Set(name.split(/\s+/).filter((w) => w.length > 1))].sort((a, b) => b.length - a.length).slice(0, 3);
     if (words.length < 2) return [];
     const field = kind === "person" ? "staff" : "characters";
-    const data = await this.request<Record<string, Record<string, PersonName[]>>>(
+    const data = await this.request<Record<string, Record<string, Holey<RawName>> | null>>(
       `query (${words.map((_, i) => `$w${i}: String`).join(", ")}) {
         ${words.map((_, i) => `n${i}: Page(perPage: 25) { ${field}(search: $w${i}, sort: [SEARCH_MATCH]) { ${NAME_FIELDS} } }`).join("\n")}
       }`,
       Object.fromEntries(words.map((w, i) => [`w${i}`, w])),
       { cost: words.length },
     );
-    return [...new Map(words.flatMap((_, i) => data[`n${i}`]![field]!).map((p) => [p.id, p])).values()];
+    return [...new Map(words.flatMap((_, i) => present(data[`n${i}`]?.[field]).map(withName)).map((p) => [p.id, p])).values()];
   }
 
   /** An anime or manga by ID (AniList's IDs don't repeat across the two); `type` says which it is. */

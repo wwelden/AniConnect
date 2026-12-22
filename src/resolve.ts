@@ -5,6 +5,7 @@
  */
 import { typeOf, type ListStatus, type Media, type RelationEdge, type TitleLanguage } from "./anilist";
 import { bothTitles, displayTitle, literalTitle, normalize, releaseYear } from "./logic";
+import { nextSeasons } from "./whatsnext";
 
 /**
  * What the caller wants to do with the show; it decides which season is most likely meant.
@@ -35,8 +36,8 @@ export type Resolution =
       kind: "match";
       media: Media;
       why: string;
-      /** The name said nothing of a season, a part or a format, so it may mean the whole show. */
-      plain?: boolean;
+      /** The name as read, when it said nothing of a season, a part or a format, so it may mean the whole show. */
+      plain?: ParsedQuery;
     }
   | {
       kind: "ambiguous";
@@ -44,6 +45,8 @@ export type Resolution =
       why: string;
       /** Every show that tied, when a plain name (no season named) left several equally likely; `candidates` may be cut short. */
       tied?: Media[];
+      /** With `tied`, the name as read. */
+      plain?: ParsedQuery;
     }
   | { kind: "none"; why: string; hidden?: boolean };
 
@@ -759,20 +762,46 @@ async function resolveParsed(
   // what's next. Planned ones are in the order above.
   if (r.kind === "ambiguous" && intent === "show" && r.tied) {
     const at = status(r.tied[0]!);
-    const same = at !== "PLANNING" && at !== "NONE" && r.tied.every((m) => status(m) === at);
-    const last = same ? (await listedSeasons(r.tied, source))?.filter((m) => isSeries(m) && status(m) === at).at(-1) : undefined;
-    if (last) r = { kind: "match", media: last, why: at === "COMPLETED" ? LATEST_COMPLETED : "it's the latest of its seasons on your list with that status" };
+    const same = LEFT_BEHIND.has(at) && r.tied.every((m) => status(m) === at);
+    const last = same ? furthest((await listedSeasons(r.tied, q, source))?.entries, at) : undefined;
+    if (last) r = last;
   }
-  if (r.kind !== "match") return r;
+  if (r.kind !== "match") return r.kind === "ambiguous" && r.tied ? { ...r, plain: q } : r;
   const plain = !Object.values(q.hint).some((h) => h !== undefined && h !== false);
   const kept = await keepNamedShow(query, q, intent, r, pool, source, fetched);
   if (kept.kind !== "match" || !plain) return kept;
   // The same when the first season won because its title is the name exactly.
-  if (intent === "show" && status(kept.media) === "COMPLETED") {
-    const last = (await wholeShow(kept.media, source))?.filter((m) => isSeries(m) && status(m) === "COMPLETED").at(-1);
-    if (last && last.id !== kept.media.id) return { kind: "match", media: last, why: LATEST_COMPLETED };
+  const at = status(kept.media);
+  if (intent === "show" && LEFT_BEHIND.has(at)) {
+    const last = furthest((await wholeShow(kept.media, q, source))?.entries, at);
+    if (last && last.media.id !== kept.media.id) return last;
   }
-  return { ...kept, plain };
+  return { ...kept, plain: q };
+}
+
+/** Statuses that say nothing of a season is being watched, so the furthest one says what's next. */
+const LEFT_BEHIND = new Set<ListStatus | "NONE">(["COMPLETED", "PAUSED", "DROPPED"]);
+
+/**
+ * The furthest season of a show with status `at` on the list, from its listed entries in order. After
+ * a completed one, movies watched since carry it on (Mugen Train, between Demon Slayer's seasons),
+ * as far as one that something unwatched follows.
+ */
+function furthest(entries: Media[] | undefined, at: ListStatus | "NONE"): Extract<Resolution, { kind: "match" }> | undefined {
+  const last = entries?.filter((m) => isSeries(m) && status(m) === at).at(-1);
+  if (!entries || !last) return undefined;
+  if (at !== "COMPLETED") return { kind: "match", media: last, why: "it's the latest of its seasons on your list with that status" };
+  const listed = new Map(entries.flatMap((m) => (m.mediaListEntry ? [[m.id, m.mediaListEntry.status] as const] : [])));
+  const seen = new Set<number>();
+  for (let m: Media | undefined = last; m && !seen.has(m.id); ) {
+    seen.add(m.id);
+    if (nextSeasons([m], listed, entries).length) {
+      return { kind: "match", media: m, why: m === last ? LATEST_COMPLETED : "it's the latest of it you've completed" };
+    }
+    const after: number[] = (m.relations?.edges ?? []).filter((e) => e.relationType === "SEQUEL").map((e) => e.node.id);
+    m = entries.find((e) => after.includes(e.id) && !seen.has(e.id) && status(e) === "COMPLETED");
+  }
+  return { kind: "match", media: last, why: LATEST_COMPLETED };
 }
 
 const LATEST_COMPLETED = "it's the latest season you've completed";
@@ -873,18 +902,25 @@ async function keepNamedShow(
  * when the walk would take in more than SHOW_LIMIT anime or SHOW_FETCHES requests. `unaired`
  * collects the IDs of the unaired anime the walk reached and didn't walk past. With `reaching`,
  * only how those anime are joined matters: unaired ones count (a planned season is one of the
- * show's), nothing is fetched once all are reached, and a walk that hits a limit gives what it found.
+ * show's), nothing is fetched once all are reached, and a walk that hits a limit gives what it
+ * found and sets `cut`.
  */
-async function showOf(named: Media[], lookup: ReturnType<typeof relationLookup>, unaired?: Set<number>, reaching?: number[]): Promise<Media[] | undefined> {
+async function showOf(
+  named: Media[],
+  lookup: ReturnType<typeof relationLookup>,
+  unaired?: Set<number>,
+  reaching?: { ids: number[]; cut: boolean },
+): Promise<Media[] | undefined> {
   const seen = new Set(named.map((m) => m.id));
   let frontier = named.map((m) => m.id);
   const show: Media[] = [];
   let fetches = 0;
   while (frontier.length) {
     const missing = frontier.filter((id) => !lookup.known.get(id)?.relations);
-    if (missing.length && !reaching?.every((id) => seen.has(id))) {
+    if (missing.length && !reaching?.ids.every((id) => seen.has(id))) {
       if (fetches++ < SHOW_FETCHES) await lookup.load(missing);
       else if (!reaching) return undefined;
+      else reaching.cut = true;
     }
     const next: number[] = [];
     for (const id of frontier) {
@@ -902,6 +938,7 @@ async function showOf(named: Media[], lookup: ReturnType<typeof relationLookup>,
         }
         if (seen.size > SHOW_LIMIT) {
           if (!reaching) return undefined;
+          reaching.cut = true;
           continue;
         }
         next.push(e.node.id);
@@ -912,39 +949,63 @@ async function showOf(named: Media[], lookup: ReturnType<typeof relationLookup>,
   return show;
 }
 
-/**
- * For a question about a show whose seasons tie (nothing is changed, so nothing can go to the
- * wrong one): every entry of it on the user's list, movies included, in the order they aired.
- * Undefined when the tied anime aren't all one show, joined by sequels, or aren't all listed.
- * Costs one request, or two for a show with a long gap between the seasons listed.
- */
-export async function listedSeasons(tied: Media[], source: AnimeSource): Promise<Media[] | undefined> {
-  if (tied.length < 2 || tied.some((m) => !m.mediaListEntry || typeOf(m) !== "ANIME")) return undefined;
-  const list = await source.listMedia();
-  const lookup = relationLookup(source, list);
-  await lookup.load(tied.map((m) => m.id));
-  const show = await showOf([tied[0]!], lookup, undefined, tied.map((m) => m.id));
-  const members = new Set(show?.map((m) => m.id));
-  if (!tied.every((m) => members.has(m.id))) return undefined;
-  return list.filter((m) => members.has(m.id)).sort((a, b) => dateKey(a) - dateKey(b));
+/** The entries of one show on the user's list, in the order they aired; `partial` when there may be more that weren't reached. */
+export interface ListedShow {
+  entries: Media[];
+  partial: boolean;
 }
 
 /**
- * The same for a plain name that found one anime: its first season, when others of the show are on
- * the list, since the name of the show is often that season's title. Undefined for a later season,
- * a movie, or a show with nothing else listed (no request, when no listed title starts alike).
+ * Every entry of `from`'s show on the user's list, movies included: those joined to it by sequels,
+ * looking from it and from each listed title that matches the name or starts alike. One request, or
+ * up to SHOW_FETCHES more when unlisted seasons lie between them or one of those is another show.
  */
-export async function wholeShow(media: Media, source: AnimeSource): Promise<Media[] | undefined> {
-  if (!media.mediaListEntry || typeOf(media) !== "ANIME" || !isSeries(media)) return undefined;
-  const alike = (await source.listMedia()).filter((m) => m.id !== media.id && sameFranchise([media, m]));
-  if (!alike.length) return undefined;
+async function listedShow(from: Media[], name: ParsedQuery, source: AnimeSource): Promise<ListedShow> {
   const list = await source.listMedia();
+  const own = new Set(from.map((m) => m.id));
+  const alike = list.filter((m) => !own.has(m.id) && (matchScore(m, name) > 0 || from.some((f) => sameFranchise([f, m]))));
+  const all = [...own, ...alike.map((m) => m.id)];
+  const ids = all.slice(0, SHOW_LIMIT);
   const lookup = relationLookup(source, list);
-  const ids = [media.id, ...alike.map((m) => m.id)].slice(0, SHOW_LIMIT);
   await lookup.load(ids);
-  const members = new Set((await showOf([media], lookup, undefined, ids))?.map((m) => m.id));
-  const show = list.filter((m) => members.has(m.id)).sort((a, b) => dateKey(a) - dateKey(b));
-  return show.length > 1 && show.find(isSeries)?.id === media.id ? show : undefined;
+  const reaching = { ids, cut: false };
+  const show = new Map((await showOf([from[0]!], lookup, undefined, reaching))?.map((m) => [m.id, m]));
+  const entries = list
+    .flatMap((m) => {
+      const found = show.get(m.id);
+      return found ? [{ ...found, mediaListEntry: m.mediaListEntry }] : [];
+    })
+    .sort((a, b) => dateKey(a) - dateKey(b));
+  return { entries, partial: all.length > ids.length || (reaching.cut && !ids.every((id) => show.has(id))) };
+}
+
+/**
+ * For a question about a show whose seasons tie (nothing is changed, so nothing can go to the
+ * wrong one): the whole show. Undefined when the tied anime aren't all one show, joined by
+ * sequels, or aren't all listed.
+ */
+export async function listedSeasons(tied: Media[], name: ParsedQuery, source: AnimeSource): Promise<ListedShow | undefined> {
+  if (tied.length < 2 || tied.some((m) => !m.mediaListEntry || typeOf(m) !== "ANIME")) return undefined;
+  const show = await listedShow(tied, name, source);
+  if (!tied.every((t) => show.entries.some((m) => m.id === t.id))) return undefined;
+  // A name its first season doesn't have ("attack on titan final season") means the ones that do.
+  const first = show.entries.find(isSeries);
+  return first && matchScore(first, name) > 0 ? show : { ...show, entries: show.entries.filter((m) => matchScore(m, name) > 0) };
+}
+
+/**
+ * The same for a plain name that found one anime, when it's the show's first season or fits that one
+ * as well: the name of a show is often that season's title. Undefined for a later season, a movie,
+ * or when no other listed title has the name in it: it's that season's own then ("demon slayer
+ * entertainment district arc"), or there's nothing else of the show (no request for either).
+ */
+export async function wholeShow(media: Media, name: ParsedQuery, source: AnimeSource): Promise<ListedShow | undefined> {
+  if (!media.mediaListEntry || typeOf(media) !== "ANIME" || !isSeries(media)) return undefined;
+  if (!(await source.listMedia()).some((m) => m.id !== media.id && matchScore(m, name) > 0)) return undefined;
+  const show = await listedShow([media], name, source);
+  // Its first season may have lost only by its format (an ONA to a later TV season).
+  const first = show.entries.find(isSeries);
+  return first && show.entries.length > 1 && matchScore(first, name) >= matchScore(media, name) ? show : undefined;
 }
 
 /**

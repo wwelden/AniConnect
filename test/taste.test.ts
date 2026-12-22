@@ -175,6 +175,9 @@ describe("personalized picks", () => {
     // And says so.
     expect(r.text).toContain("Picked without what fans of their favorites recommend");
     expect((await call("search_anime", { personalized: true })).text).not.toContain("Picked without");
+    // Also when nothing is left to pick.
+    const none = await (await connect(broken)).call("search_anime", { personalized: true, genres: ["Mahou Shoujo", "Mecha", "Sports"] });
+    expect(none.text).toContain("No new matches in the sampled titles. Try different genres. Looked without what fans of their favorites recommend");
   });
 
   test("leave out adult shows unless the user's settings show them", async () => {

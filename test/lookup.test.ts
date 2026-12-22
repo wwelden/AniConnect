@@ -18,6 +18,52 @@ async function lookUp(args: Record<string, unknown>, fake = seeded()) {
   return result;
 }
 
+/** Changes AniList's answers to look_up's own requests, which its schema lets have gaps. */
+function withGaps(fake: FakeAniList, about: RegExp, change: (json: string) => string) {
+  const answer = fake.fetch;
+  fake.fetch = async (url, init) => {
+    const res = await answer(url, init);
+    return about.test(String(init.body)) ? new Response(change(await res.text()), res) : res;
+  };
+  return fake;
+}
+
+describe("what AniList leaves out", () => {
+  const nameless = (json: string) => json.replace(/"name":\{[^{}]*\}/g, '"name":null');
+
+  test("a missing voice, character or name doesn't lose the rest of a cast", async () => {
+    const gaps = (json: string) => {
+      const body = JSON.parse(json);
+      const { edges } = body.data.Media.characters;
+      edges[0].voiceActors.unshift(null);
+      edges[1].node.name = null;
+      edges[1].voiceActors = null;
+      edges.push(null, { role: "MAIN", node: null, voiceActors: [] });
+      return JSON.stringify(body);
+    };
+    const { text, isError } = await lookUp({ find: "cast", name: "frieren", limit: 2 }, withGaps(seeded(), /characters\(sort/, gaps));
+    expect(isError).toBe(false);
+    expect(text).toContain("Frieren [176754], main: Atsumi Tanezaki [112215]\nUnnamed [183965], main: no Japanese voice listed\nMore: page 2.");
+  });
+
+  test("a whole missing list reads as none", async () => {
+    const none = (json: string) => JSON.stringify({ ...JSON.parse(json), data: { Media: { characters: null, staff: null, studios: null, reviews: null, stats: null, averageScore: null } } });
+    const about = /characters\(sort|staff\(sort|reviews\(sort/;
+    expect((await lookUp({ find: "cast", name: "frieren" }, withGaps(seeded(), about, none))).text).toContain("AniList lists no characters");
+    expect((await lookUp({ find: "staff", name: "frieren" }, withGaps(seeded(), about, none))).text).toContain("AniList lists no staff");
+    expect((await lookUp({ find: "reviews", name: "frieren" }, withGaps(seeded(), about, none))).text).toContain("No reviews yet.");
+  });
+
+  test("a person or character without a name is shown by ID", async () => {
+    const person = await lookUp({ find: "person", name: 112215 }, withGaps(seeded(), /characterMedia/, nameless));
+    expect(person.isError).toBe(false);
+    expect(person.text).toContain("Unnamed [112215]");
+    const character = await lookUp({ find: "character", name: 176754 }, withGaps(seeded(), /titlesMine/, nameless));
+    expect(character.isError).toBe(false);
+    expect(character.text).toContain("Unnamed [176754]");
+  });
+});
+
 describe("a show", () => {
   test("cast: each character with their voice, in the language asked for", async () => {
     const { text } = await lookUp({ find: "cast", name: "frieren", limit: 2 });
