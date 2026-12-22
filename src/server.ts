@@ -115,6 +115,8 @@ const status = z
     "CURRENT = watching (reading, for a manga), PLANNING = plan to watch, COMPLETED, DROPPED, PAUSED, REPEATING = rewatching (rereading)",
   );
 
+const isPrivate = z.boolean().describe("true hides the entry from everyone else on AniList; false shows it again");
+
 /** On the tools that can fill in today's date as a start or finish date (#38). */
 const userTimeZone = z
   .string()
@@ -1554,21 +1556,27 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Add to list",
       description:
         "Add an anime (or a manga, with type) to the user's list (plan to watch by default). If it is already on the list, nothing changes; use set_status to move it." + BY_NAME,
-      inputSchema: strict({ anime, type: mediaType, status: status.default("PLANNING"), timeZone: userTimeZone }),
+      inputSchema: strict({
+        anime,
+        type: mediaType,
+        status: status.default("PLANNING"),
+        private: isPrivate.optional(),
+        timeZone: userTimeZone,
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    safe("add_to_list", async ({ anime, type, status, timeZone }) => {
+    safe("add_to_list", async ({ anime, type, status, private: hide, timeZone }) => {
       const readAt = user.saves;
       const [viewer, resolved] = await Promise.all([viewerIn(timeZone), find(anime, "add", { type: namedType(type) })]);
       const { note } = resolved;
       return onTurn(resolved, readAt, async (media) => {
         if (media.mediaListEntry) {
           return text(
-            `${note}Already on your list, unchanged: ${describeEntry(media, media.mediaListEntry, viewer)}`,
+            `${note}Already on your list, unchanged: ${describeEntry(media, media.mediaListEntry, viewer)}${hide && !media.mediaListEntry.private ? ". To make it private, call update_shows with private: true." : ""}`,
           );
         }
         const plan = planStatus(media, null, status, today(viewer));
-        const saved = await client.saveEntry({ mediaId: media.id, ...plan });
+        const saved = await client.saveEntry({ mediaId: media.id, ...plan, private: hide });
         journal.record("add_to_list", [change(media, null, saved)]);
         return text(
           `${note}Added: ${entryThen(describeEntry(saved.media, saved, viewer), `${planDates(plan, viewer)}${completedNote(media, status, saved.progress)}`)}`,
@@ -1886,21 +1894,43 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       .max(NOTE_LIMIT)
       .optional()
       .describe("Added to the end of the private note, on a new line, keeping what's there"),
+    private: isPrivate.optional(),
+    addToLists: z.array(z.string().trim().min(1)).min(1).optional().describe("Names of the user's own custom lists on AniList to put the show on"),
+    removeFromLists: z.array(z.string().trim().min(1)).min(1).optional().describe("Custom lists to take it off; it stays on the list itself"),
+    rewatches: z.number().int().min(0).max(1000).optional().describe("How many times in all the user has rewatched (reread) it, not counting the first time"),
   });
   type Update = z.infer<typeof updateItem>;
 
+  /** The custom lists an item names, in AniList's spelling. */
+  const itemLists = async (viewer: Viewer, type: MediaType, u: Update): Promise<{ add: string[]; remove: string[] }> => {
+    const [add, remove] = await Promise.all(
+      [u.addToLists, u.removeFromLists].map((names) => Promise.all((names ?? []).map((n) => ownCustomList(viewer, type, n)))),
+    );
+    const both = add!.find((l) => remove!.includes(l));
+    if (both) throw new Error(`"${both}" is in both addToLists and removeFromLists.`);
+    return { add: add!, remove: remove! };
+  };
+  type ItemLists = Awaited<ReturnType<typeof itemLists>>;
+
   /** What one update_shows item would write, worked out from the show's entry as it is now. */
-  const planItem = (viewer: Viewer, found: Found, media: Media, u: Update) => {
+  const planItem = (viewer: Viewer, found: Found, media: Media, u: Update, lists: ItemLists) => {
     const entry = media.mediaListEntry;
     // Clearing a score, note or date on a show that isn't on the list would only add it.
     const clearsOnly =
       u.status === undefined && u.episodes === undefined && u.watched === undefined && u.addNote === undefined && u.volumes === undefined &&
-      (u.score ?? 0) === 0 && (u.notes ?? "") === "" && (u.startedAt ?? "clear") === "clear" && (u.completedAt ?? "clear") === "clear";
+      (u.score ?? 0) === 0 && (u.notes ?? "") === "" && (u.startedAt ?? "clear") === "clear" && (u.completedAt ?? "clear") === "clear" &&
+      !u.private && !lists.add.length && !u.rewatches;
     if (!entry && clearsOnly) {
       throw new Error(`${displayTitle(media.title, viewer.titleLanguage)} isn't on your list, so there's nothing to clear.`);
     }
     const current = entry?.progress ?? 0;
     const day = today(viewer);
+    const setsLists = lists.add.length > 0 || lists.remove.length > 0;
+    // Said with no status, for a show not on the list: one rewatched was finished some time ago,
+    // so its dates stay unset; one only put on a custom list or hidden is planned.
+    const bare = !entry && u.status === undefined && u.episodes === undefined && u.watched === undefined && u.volumes === undefined;
+    const implied: ListStatus | undefined =
+      bare && u.rewatches ? "COMPLETED" : bare && (setsLists || u.private) && u.score === undefined ? "PLANNING" : undefined;
     let progress: number | undefined;
     let stepNote = "";
     if (u.watched !== undefined) {
@@ -1911,7 +1941,12 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       ({ episodes: progress, note: stepNote } = caughtUp(media, current, viewer.titleLanguage));
     } else progress = u.episodes;
     checkEpisodes(media, progress, viewer.titleLanguage);
-    const plan = planUpdate(media, entry, { progress, status: u.status }, day);
+    const plan = planUpdate(media, entry, { progress, status: u.status ?? implied }, day);
+    if (implied) {
+      delete plan.startedAt;
+      delete plan.completedAt;
+    }
+    if (u.rewatches !== undefined) plan.repeat = u.rewatches;
     if (u.volumes !== undefined) {
       const volumes = planVolumes(media, entry, u.volumes, day);
       // Alone, volumes move a planned manga to reading, as chapters would; otherwise the chapters and status settle it.
@@ -1938,9 +1973,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     const oldNote = entry?.notes ?? "";
     const notes = u.addNote !== undefined ? (oldNote ? `${oldNote}\n${u.addNote}` : u.addNote) : u.notes;
     if (notes !== undefined && notes.length > NOTE_LIMIT) throw new Error(`The note would be over ${NOTE_LIMIT} characters.`);
+    const onLists = customListsOf(entry);
+    const customLists = setsLists ? [...new Set([...onLists, ...lists.add])].filter((l) => !lists.remove.includes(l)) : undefined;
     // Dates the user gave are said with the change; only the ones filled in for them are worth a note.
     const filled = { ...plan, ...(u.startedAt !== undefined && { startedAt: undefined }), ...(u.completedAt !== undefined && { completedAt: undefined }) };
-    return { media, entry, current, progress, stepNote, plan, dates, scoreRaw, notes, oldNote, filled };
+    return { media, entry, current, progress, stepNote, plan, dates, scoreRaw, notes, oldNote, filled, lists, customLists };
   };
   type ItemPlan = ReturnType<typeof planItem>;
 
@@ -1959,9 +1996,18 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       startedAt?: FuzzyDate | null;
       completedAt?: FuzzyDate | null;
       notes?: string | null;
+      repeat?: number;
+      private?: boolean | null;
+      customLists?: ListEntry["customLists"];
     },
   ) => {
     const { media, entry, current } = p;
+    const quoted = (names: string[]) => names.map((l) => `"${l}"`).join(", ");
+    // From what AniList answered, not what was asked for: it drops a list it doesn't know.
+    const on = customListsOf(next);
+    const kept = (names: string[], there: boolean) => names.filter((l) => on.includes(l) === there);
+    const { add, remove } = p.lists;
+    const failed = [...kept(add, false), ...kept(remove, true)];
     return [
       entry?.status !== next.status &&
         `${entry ? statusLabel(entry.status, media) : "not on list"} -> ${next.status ? statusLabel(next.status, media) : "on list"}`,
@@ -1971,6 +2017,12 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       u.score !== undefined && `score ${next.scoreBefore ?? formatScore(entry?.displayScore ?? 0, viewer.scoreFormat)} -> ${next.score}`,
       u.startedAt !== undefined && `start date ${showDate(entry?.startedAt)} -> ${showDate(next.startedAt)}`,
       u.completedAt !== undefined && `finish date ${showDate(entry?.completedAt)} -> ${showDate(next.completedAt)}`,
+      u.rewatches !== undefined && `${typeOf(media) === "MANGA" ? "rereads" : "rewatches"} ${entry?.repeat ?? 0} -> ${next.repeat ?? 0}`,
+      u.private !== undefined &&
+        (Boolean(entry?.private) === Boolean(next.private) ? (next.private ? "already private" : "already not private") : next.private ? "now private" : "no longer private"),
+      kept(add, true).length > 0 && `on custom list ${quoted(kept(add, true))}`,
+      kept(remove, false).length > 0 && `off custom list ${quoted(kept(remove, false))}`,
+      failed.length > 0 && `AniList didn't change custom list ${quoted(failed)}`,
       p.notes !== undefined && (next.notes ? `note is now ${quoteNote(next.notes)}` : p.oldNote ? "note removed" : "no note"),
     ]
       .filter(Boolean)
@@ -1978,9 +2030,17 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   };
 
   /** One update_shows item, on its show's turn: a line for the result and the change for undo. */
-  const saveUpdate = async (viewer: Viewer, resolved: Found, media: Media, u: Update) => {
-    const p = planItem(viewer, resolved, media, u);
-    const saved = await client.saveEntry({ mediaId: media.id, ...p.plan, ...p.dates, scoreRaw: p.scoreRaw, notes: p.notes });
+  const saveUpdate = async (viewer: Viewer, resolved: Found, media: Media, u: Update, lists: ItemLists) => {
+    const p = planItem(viewer, resolved, media, u, lists);
+    const saved = await client.saveEntry({
+      mediaId: media.id,
+      ...p.plan,
+      ...p.dates,
+      scoreRaw: p.scoreRaw,
+      notes: p.notes,
+      private: u.private,
+      customLists: p.customLists,
+    });
     const parts = describeChange(viewer, u, p, { ...saved, score: formatScore(saved.displayScore, viewer.scoreFormat) });
     const title = displayTitle(saved.media.title, viewer.titleLanguage);
     return {
@@ -1991,9 +2051,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   };
 
   /** One update_shows item in a dry run: what it would change, saving nothing. */
-  const previewUpdate = (viewer: Viewer, resolved: Found, u: Update) => {
+  const previewUpdate = (viewer: Viewer, resolved: Found, u: Update, lists: ItemLists) => {
     const { media } = resolved;
-    const p = planItem(viewer, resolved, media, u);
+    const p = planItem(viewer, resolved, media, u, lists);
     const progress = p.plan.progress ?? p.current;
     const parts = describeChange(viewer, u, p, {
       status: p.plan.status ?? p.entry?.status,
@@ -2005,6 +2065,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       startedAt: p.dates.startedAt ?? p.plan.startedAt ?? p.entry?.startedAt,
       completedAt: p.dates.completedAt ?? p.plan.completedAt ?? p.entry?.completedAt,
       notes: p.notes ?? p.oldNote,
+      repeat: p.plan.repeat ?? p.entry?.repeat,
+      private: u.private ?? p.entry?.private,
+      customLists: (p.customLists ?? []).map((name) => ({ name, enabled: true })),
     });
     const title = displayTitle(media.title, viewer.titleLanguage);
     return `${resolved.note}${title}: ${parts || "no change"}.${p.stepNote}${describePlanDates(p.filled)}${airedNote(media, progress)}\n${describeEntry(media, p.entry, viewer)}`;
@@ -2015,7 +2078,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     {
       title: "Update shows",
       description:
-        "Make several list changes in one call: to several shows (\"watched eps 3-5 of JJK and the Dandadan finale\") or several things about one show (\"finished Frieren, 9/10\"). Also the only way to set or correct start and finish dates (\"I actually finished it last March\") and to write the user's private notes on a show. Each update names a show plus any of status, episodes (chapters and volumes, for a manga), watched, score, dates and notes, with the same rules as set_status, set_progress, mark_episodes_watched and rate_anime. Updates that are ambiguous or fail are listed with the reason, and the rest are still saved. For adding many shows (an import), pass addOnly, and dryRun first to check what each name matches." +
+        "Make several list changes in one call: to several shows (\"watched eps 3-5 of JJK and the Dandadan finale\") or several things about one show (\"finished Frieren, 9/10\"). Also the only way to set or correct start and finish dates (\"I actually finished it last March\"), to write the user's private notes on a show, to put shows on their custom lists or take them off, to make an entry private, and to set how often they rewatched one. Each update names a show plus any of status, episodes (chapters and volumes, for a manga), watched, score, dates, notes, private, addToLists, removeFromLists and rewatches, with the same rules as set_status, set_progress, mark_episodes_watched and rate_anime. Updates that are ambiguous or fail are listed with the reason, and the rest are still saved. For adding many shows (an import), pass addOnly, and dryRun first to check what each name matches." +
         BY_NAME,
       inputSchema: strict({
         updates: z
@@ -2098,8 +2161,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
             if (u.notes !== undefined && u.addNote !== undefined) throw new Error("Give notes or addNote, not both.");
             const dated = u.startedAt !== undefined || u.completedAt !== undefined;
             const noted = u.notes !== undefined || u.addNote !== undefined;
-            if (!counts && !dated && !noted && u.status === undefined && u.score === undefined) {
-              throw new Error("Nothing to change: give status, episodes, watched, score, a date or a note.");
+            const filed = u.private !== undefined || u.addToLists !== undefined || u.removeFromLists !== undefined || u.rewatches !== undefined;
+            if (!counts && !dated && !noted && !filed && u.status === undefined && u.score === undefined) {
+              throw new Error("Nothing to change: give status, episodes, watched, score, a date, a note, private, a custom list or rewatches.");
             }
             // Adding means season 1 and all of AniList, like add_to_list. A rewatch is of a show
             // already on the list, never the next season (#35).
@@ -2107,7 +2171,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               ? "add"
               : counts && u.status !== "REPEATING"
                 ? "progress"
-                : u.status || dated || noted
+                : u.status || dated || noted || filed
                   ? "status"
                   : "rate";
             const known = typeof u.anime === "number" ? byId.get(u.anime) : undefined;
@@ -2116,20 +2180,21 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               ? { media: known, note: "", fresh: true }
               : await target(client, u.anime, intent, { metrics, source: sources[kind ?? "ANIME"], changes: false, ask: askUser, type: kind });
             foundById ||= Boolean(resolved.byId);
+            const lists = await itemLists(viewer, typeOf(resolved.media), u);
             const kept = (media: Media) => ({
               line: `${resolved.note}Already on your list, unchanged: ${describeEntry(media, media.mediaListEntry, viewer)}`,
               kept: true,
             });
             if (dryRun) {
               if (addOnly && resolved.media.mediaListEntry) return kept(resolved.media);
-              return { line: previewUpdate(viewer, resolved, u), ok: true };
+              return { line: previewUpdate(viewer, resolved, u, lists), ok: true };
             }
             return await onTurn(
               resolved,
               readAt,
               async (media) => {
                 if (addOnly && media.mediaListEntry) return kept(media);
-                const result = await saveUpdate(viewer, resolved, media, u);
+                const result = await saveUpdate(viewer, resolved, media, u, lists);
                 changes.push(result.change);
                 return { ...result, ok: true };
               },

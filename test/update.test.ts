@@ -104,7 +104,7 @@ describe("update_shows (R2.6)", () => {
     const r = await update({ anime: "dandadan" }, { anime: "jjk", episodes: 4, watched: 1 }, { anime: "dandadan", episodes: 99 });
     expect(r.isError).toBe(true);
     expect(r.text).toBe(
-      'Not changed: "dandadan": Nothing to change: give status, episodes, watched, score, a date or a note.\n' +
+      'Not changed: "dandadan": Nothing to change: give status, episodes, watched, score, a date, a note, private, a custom list or rewatches.\n' +
         'Not changed: "jjk": Give episodes or watched, not both.\n' +
         'Not changed: "dandadan": DAN DA DAN has 12 episodes, so 99 is past the last one.',
     );

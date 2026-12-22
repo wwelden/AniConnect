@@ -1,0 +1,130 @@
+/** Custom lists, private entries and rewatch counts, as update_shows and add_to_list set them. */
+import { describe, expect, test } from "bun:test";
+import { connect } from "./support/connect";
+import { FakeAniList, findMedia } from "./support/fake-anilist";
+
+const FRIEREN = findMedia("Sousou no Frieren").id;
+const BOCCHI = findMedia("BOCCHI THE ROCK!").id;
+const NO_DATE = { year: null, month: null, day: null };
+
+async function setup() {
+  const fake = new FakeAniList().seed([{ anime: FRIEREN, status: "COMPLETED", score: 9 }]);
+  fake.customLists.ANIME = ["Comfort Shows", "Seasonal"];
+  fake.customLists.MANGA = ["Shelf"];
+  fake.entries.get(FRIEREN)!.customLists = ["Seasonal"];
+  const { call } = await connect(fake);
+  const update = (item: Record<string, unknown>, more = {}) => call("update_shows", { updates: [item], ...more });
+  return { fake, call, update, entry: (id: number) => fake.entries.get(id) };
+}
+
+describe("custom lists", () => {
+  test("a show goes on one and off another, and stays on the rest", async () => {
+    const { update, entry, fake } = await setup();
+    let r = await update({ anime: "frieren", addToLists: ["comfort shows"] });
+    expect(r.text).toContain('Frieren: Beyond Journey’s End: on custom list "Comfort Shows".');
+    expect(entry(FRIEREN)!.customLists).toEqual(["Seasonal", "Comfort Shows"]);
+    r = await update({ anime: "frieren", removeFromLists: ["Seasonal"] });
+    expect(r.text).toContain('off custom list "Seasonal".');
+    expect(entry(FRIEREN)!.customLists).toEqual(["Comfort Shows"]);
+    // Nothing else about the entry moved.
+    expect(entry(FRIEREN)).toMatchObject({ status: "COMPLETED", scoreRaw: 90, progress: 28 });
+    expect(fake.writes).toHaveLength(2);
+  });
+
+  test("a change that says nothing of them leaves them alone", async () => {
+    const { update, entry, fake } = await setup();
+    await update({ anime: "frieren", score: 10 });
+    expect(fake.writes.at(-1)!.variables).not.toHaveProperty("customLists");
+    expect(entry(FRIEREN)!.customLists).toEqual(["Seasonal"]);
+  });
+
+  test("a show not on the list is added as plan to watch", async () => {
+    const { update, entry } = await setup();
+    const r = await update({ anime: "bocchi the rock", addToLists: ["Comfort Shows"] });
+    expect(r.text).toContain('not on list -> Plan to watch, on custom list "Comfort Shows"');
+    expect(entry(BOCCHI)).toMatchObject({ status: "PLANNING", customLists: ["Comfort Shows"], startedAt: NO_DATE });
+  });
+
+  test("a list the user doesn't have changes nothing and names theirs", async () => {
+    const { update, fake } = await setup();
+    const r = await update({ anime: "frieren", addToLists: ["Best Ever"], score: 10 });
+    expect(r).toMatchObject({ isError: true });
+    expect(r.text).toContain(`No custom anime list "Best Ever" on AniList. The user's are: Comfort Shows, Seasonal.`);
+    // A manga's lists are its own.
+    expect((await update({ anime: "chainsaw man", type: "manga", addToLists: ["Seasonal"] })).text).toContain("The user's are: Shelf.");
+    expect(fake.writes).toEqual([]);
+  });
+
+  test("the same list both ways is refused", async () => {
+    const { update, fake } = await setup();
+    expect((await update({ anime: "frieren", addToLists: ["Seasonal"], removeFromLists: ["seasonal"] })).text).toContain("in both addToLists and removeFromLists");
+    expect(fake.writes).toEqual([]);
+  });
+
+  test("says so when AniList answers without the change", async () => {
+    const { update, fake } = await setup();
+    const save = fake.save.bind(fake);
+    fake.save = (args) => save({ ...args, customLists: undefined });
+    expect((await update({ anime: "frieren", addToLists: ["Comfort Shows"] })).text).toContain(`AniList didn't change custom list "Comfort Shows"`);
+  });
+});
+
+describe("private", () => {
+  test("hides an entry and shows it again, and undo puts it back", async () => {
+    const { update, call, entry } = await setup();
+    expect((await update({ anime: "frieren", private: true })).text).toContain("End: now private.");
+    expect(entry(FRIEREN)!.private).toBe(true);
+    expect((await update({ anime: "frieren", private: true })).text).toContain("already private");
+    expect((await update({ anime: "frieren", private: false })).text).toContain("no longer private");
+    await call("undo", {});
+    expect(entry(FRIEREN)!.private).toBe(true);
+  });
+
+  test("add_to_list adds a show hidden from the start", async () => {
+    const { call, entry } = await setup();
+    expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toMatch(/Plan to watch, .*, private/);
+    expect(entry(BOCCHI)).toMatchObject({ status: "PLANNING", private: true });
+    const listed = await call("add_to_list", { anime: "frieren", private: true });
+    expect(listed.text).toContain("To make it private, call update_shows with private: true.");
+    expect(entry(FRIEREN)!.private).toBeFalsy();
+  });
+});
+
+describe("rewatches", () => {
+  test("sets the count, and undo restores it with the custom lists", async () => {
+    const { update, call, entry } = await setup();
+    const r = await update({ anime: "frieren", rewatches: 3, addToLists: ["Comfort Shows"] });
+    expect(r.text).toContain('rewatches 0 -> 3, on custom list "Comfort Shows"');
+    expect(r.text).toContain("rewatched 3 times");
+    await call("undo", {});
+    expect(entry(FRIEREN)).toMatchObject({ repeat: 0, customLists: ["Seasonal"] });
+  });
+
+  test("the count given wins over the one a finished rewatch would add", async () => {
+    const { update, entry } = await setup();
+    Object.assign(entry(FRIEREN)!, { status: "REPEATING", repeat: 1, progress: 10 });
+    await update({ anime: "frieren", status: "COMPLETED", rewatches: 5 });
+    expect(entry(FRIEREN)).toMatchObject({ status: "COMPLETED", repeat: 5 });
+  });
+
+  test("a show not on the list was finished some time ago: completed, with no dates made up", async () => {
+    const { update, entry } = await setup();
+    await update({ anime: "bocchi the rock", rewatches: 2 });
+    expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2, startedAt: NO_DATE, completedAt: NO_DATE });
+  });
+});
+
+test("a dry run says all of it and saves nothing", async () => {
+  const { update, fake } = await setup();
+  const r = await update({ anime: "frieren", private: true, rewatches: 1, addToLists: ["Comfort Shows"], removeFromLists: ["Seasonal"] }, { dryRun: true });
+  expect(r.text).toContain('rewatches 0 -> 1, now private, on custom list "Comfort Shows", off custom list "Seasonal"');
+  expect(fake.writes).toEqual([]);
+});
+
+test("clearing any of them on a show that isn't on the list doesn't add it", async () => {
+  const { update, fake } = await setup();
+  for (const item of [{ private: false }, { rewatches: 0 }, { removeFromLists: ["Seasonal"] }]) {
+    expect((await update({ anime: "bocchi the rock", ...item })).text).toContain("isn't on your list, so there's nothing to clear");
+  }
+  expect(fake.writes).toEqual([]);
+});
