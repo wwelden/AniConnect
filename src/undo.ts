@@ -128,7 +128,11 @@ export class Journal {
   }
 
   record(tool: string, changes: Change[]): void {
-    const real = changes.filter((c) => (isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after)));
+    // One AniList wouldn't say is private may have changed just that: kept, so undo speaks of it
+    // rather than taking back the change before it.
+    const real = changes.filter((c) =>
+      isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after) || c.after?.private === null,
+    );
     if (real.length === 0) return;
     this.dirty = true;
     this.groups.push({ tool, changes: real, seq: ++this.recorded });
@@ -273,10 +277,33 @@ async function undoEntry(
     completedAt: before.completedAt,
     repeat: before.repeat,
     notes: before.notes ?? "",
-    private: before.private ?? undefined,
+    // Not known: left as it is, or hidden when it has to be made anew, never made public on a guess.
+    private: before.private ?? (now ? undefined : true),
     hiddenFromStatusLists: before.hiddenFromStatusLists,
     customLists: before.customLists,
   });
   current.set(change.mediaId, saved);
-  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}`;
+  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}${notRestored(before, saved, Boolean(now))}`;
+}
+
+/** What AniList's answer says didn't come back: who can see the entry, and its custom lists. */
+function notRestored(before: Snapshot, saved: ListEntry, kept: boolean): string {
+  const problems: string[] = [];
+  if (before.private === null) {
+    problems.push(
+      kept
+        ? "AniList didn't say who could see it before, so that was left as it is now: check it on anilist.co"
+        : "AniList didn't say who could see it before, so it was put back as private: check it on anilist.co",
+    );
+  } else if (saved.private == null) problems.push("AniList didn't say who can see it now: check it on anilist.co");
+  else if (saved.private !== before.private) {
+    problems.push(before.private ? "AniList didn't make it private again: other people can see it" : "AniList didn't make it visible again: it's still private");
+  }
+  const lists = snapshot(saved)!.customLists;
+  const quoted = (names: string[]) => names.map((l) => `"${l}"`).join(", ");
+  const missing = before.customLists.filter((l) => !lists.includes(l));
+  const extra = lists.filter((l) => !before.customLists.includes(l));
+  if (missing.length) problems.push(`AniList didn't put it back on custom list ${quoted(missing)}`);
+  if (extra.length) problems.push(`AniList didn't take it off custom list ${quoted(extra)}`);
+  return problems.length ? `\nNot all of it came back. ${problems.join(". ")}.` : "";
 }

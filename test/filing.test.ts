@@ -285,7 +285,12 @@ describe("which season, when none is named", () => {
   test("a show that hasn't aired can't have been rewatched", async () => {
     const { update, fake } = await setup();
     fake.seed([{ anime: THIRD, status: "PLANNING" }]);
-    expect((await update({ anime: THIRD, rewatches: 2 })).text).toContain("hasn't aired yet, so it can't have been rewatched");
+    for (const status of ["PLANNING", "CURRENT"] as const) {
+      fake.entries.get(THIRD)!.status = status;
+      for (const dryRun of [false, true]) {
+        expect((await update({ anime: THIRD, rewatches: 2 }, { dryRun })).text).toContain("hasn't aired yet, so it can't have been rewatched");
+      }
+    }
     expect(fake.writes).toEqual([]);
   });
 });
@@ -314,6 +319,57 @@ describe("an entry AniList won't say is private or not", () => {
     await call("update_shows", { updates: [{ anime: "frieren", private: true, score: 10 }] });
     expect((await call("undo")).text).toContain("Restored");
     expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
+  });
+
+  test("comes back private when undo has to make it anew", async () => {
+    const { fake, call } = await untold(true);
+    await call("remove_from_list", { anime: FRIEREN });
+    await call("remove_from_list", { anime: FRIEREN, confirmed: true });
+    expect(fake.entries.has(FRIEREN)).toBe(false);
+    expect((await call("undo")).text).toContain("so it was put back as private");
+    expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
+  });
+
+  test("keeps a change to just that for undo, which takes back nothing else in its place", async () => {
+    const { fake, call } = await untold(true);
+    await call("rate_anime", { anime: FRIEREN, score: 8 });
+    await call("update_shows", { updates: [{ anime: FRIEREN, private: false }] });
+    const r = await call("undo");
+    expect(r.text).toContain("Undid the last change (update_shows)");
+    expect(r.text).toContain("AniList didn't say who could see it before, so that was left as it is now");
+    expect(fake.entries.get(FRIEREN)!.scoreRaw).toBe(80);
+  });
+});
+
+describe("undo says what AniList didn't put back", () => {
+  test("who can see it", async () => {
+    for (const [hidden, said] of [[true, "didn't make it private again"], [false, "didn't make it visible again"]] as const) {
+      const { fake, call, update } = await setup();
+      fake.entries.get(FRIEREN)!.private = hidden;
+      await update({ anime: "frieren", private: !hidden });
+      const save = fake.save.bind(fake);
+      fake.save = (args) => save({ ...args, private: undefined });
+      expect((await call("undo")).text).toContain(said);
+    }
+  });
+
+  test("its custom lists", async () => {
+    for (const [item, said] of [
+      [{ removeFromLists: ["Seasonal"] }, `didn't put it back on custom list "Seasonal"`],
+      [{ addToLists: ["Comfort Shows"] }, `didn't take it off custom list "Comfort Shows"`],
+    ] as const) {
+      const { fake, call, update } = await setup();
+      await update({ anime: "frieren", ...item });
+      const save = fake.save.bind(fake);
+      fake.save = (args) => save({ ...args, customLists: undefined });
+      expect((await call("undo")).text).toContain(said);
+    }
+  });
+
+  test("and nothing more when it all came back", async () => {
+    const { call, update } = await setup();
+    await update({ anime: "frieren", private: true, addToLists: ["Comfort Shows"], removeFromLists: ["Seasonal"] });
+    expect((await call("undo")).text).not.toContain("Not all of it came back");
   });
 });
 

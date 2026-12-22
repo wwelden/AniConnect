@@ -1966,7 +1966,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     const byDates: ListStatus = given(u.completedAt) ? "COMPLETED" : given(u.startedAt) ? "CURRENT" : "PLANNING";
     const implied: ListStatus | undefined =
       (bare || plannedOnly) && u.rewatches ? "COMPLETED" : bare && (setsLists || u.private) && (u.score === undefined || byDates !== "PLANNING") ? byDates : undefined;
-    if (implied === "COMPLETED" && u.rewatches && media.status === "NOT_YET_RELEASED") {
+    if (unsaid && u.rewatches && media.status === "NOT_YET_RELEASED") {
       throw new Error(`${displayTitle(media.title, viewer.titleLanguage)} hasn't aired yet, so it can't have been rewatched. If the user means an earlier season, name it.`);
     }
     let progress: number | undefined;
