@@ -1,0 +1,6070 @@
+{
+ "shows": {
+  "16498": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 40882,
+     "voiceActors": [
+      95672,
+      95732
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 40881,
+     "voiceActors": [
+      100142,
+      96804
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 46494,
+     "voiceActors": [
+      95158,
+      96047
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 45627,
+     "voiceActors": [
+      95118,
+      109213
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 45887,
+     "voiceActors": [
+      95034,
+      114123
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 46484,
+     "voiceActors": [
+      100626,
+      95666
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 46486,
+     "voiceActors": [
+      95356,
+      119609
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 46488,
+     "voiceActors": [
+      110005,
+      95379
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 106705
+    },
+    {
+     "role": "Director",
+     "id": 100088
+    },
+    {
+     "role": "Assistant Director",
+     "id": 118905
+    },
+    {
+     "role": "Assistant Director",
+     "id": 117045
+    },
+    {
+     "role": "Series Composition",
+     "id": 102071
+    },
+    {
+     "role": "Character Design",
+     "id": 113599
+    },
+    {
+     "role": "Sub Character Design",
+     "id": 132652
+    },
+    {
+     "role": "Sub Character Design",
+     "id": 103083
+    },
+    {
+     "role": "Sub Character Design",
+     "id": 118905
+    },
+    {
+     "role": "Sub Character Design",
+     "id": 106761
+    },
+    {
+     "role": "Prop Design",
+     "id": 118905
+    },
+    {
+     "role": "Main Animator",
+     "id": 104452
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 3266
+    },
+    {
+     "score": 20,
+     "amount": 1018
+    },
+    {
+     "score": 30,
+     "amount": 2231
+    },
+    {
+     "score": 40,
+     "amount": 3840
+    },
+    {
+     "score": 50,
+     "amount": 9849
+    },
+    {
+     "score": 60,
+     "amount": 18279
+    },
+    {
+     "score": 70,
+     "amount": 58165
+    },
+    {
+     "score": 80,
+     "amount": 133954
+    },
+    {
+     "score": 90,
+     "amount": 201722
+    },
+    {
+     "score": 100,
+     "amount": 194069
+    }
+   ]
+  },
+  "21507": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 89616,
+     "voiceActors": [
+      119798,
+      128718
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 89334,
+     "voiceActors": [
+      95079,
+      105047
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 89617,
+     "voiceActors": [
+      95146,
+      95512
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 89618,
+     "voiceActors": [
+      95088,
+      120213
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 89621,
+     "voiceActors": [
+      106817,
+      116481
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 36309,
+     "voiceActors": [
+      95146,
+      95512
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 89619,
+     "voiceActors": [
+      100626,
+      128717
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 89620,
+     "voiceActors": [
+      112215,
+      96650
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 111993
+    },
+    {
+     "role": "Director",
+     "id": 113371
+    },
+    {
+     "role": "Series Composition",
+     "id": 99012
+    },
+    {
+     "role": "Character Design",
+     "id": 105635
+    },
+    {
+     "role": "Title Logo Design",
+     "id": 197234
+    },
+    {
+     "role": "Assistance",
+     "id": 200113
+    },
+    {
+     "role": "Assistance",
+     "id": 197233
+    },
+    {
+     "role": "Assistance",
+     "id": 197229
+    },
+    {
+     "role": "Assistance",
+     "id": 155880
+    },
+    {
+     "role": "Assistance",
+     "id": 155875
+    },
+    {
+     "role": "Assistance",
+     "id": 155873
+    },
+    {
+     "role": "Assistance",
+     "id": 200132
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 916
+    },
+    {
+     "score": 20,
+     "amount": 285
+    },
+    {
+     "score": 30,
+     "amount": 652
+    },
+    {
+     "score": 40,
+     "amount": 1190
+    },
+    {
+     "score": 50,
+     "amount": 3528
+    },
+    {
+     "score": 60,
+     "amount": 7663
+    },
+    {
+     "score": 70,
+     "amount": 31570
+    },
+    {
+     "score": 80,
+     "amount": 91481
+    },
+    {
+     "score": 90,
+     "amount": 114733
+    },
+    {
+     "score": 100,
+     "amount": 62142
+    }
+   ]
+  },
+  "105778": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 130102,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 137079,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 137080,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 137081,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 282389,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 282872,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 144592,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 144593,
+     "voiceActors": []
+    }
+   ],
+   "staff": [
+    {
+     "role": "Story & Art",
+     "id": 119917
+    },
+    {
+     "role": "Assistant",
+     "id": 183882
+    },
+    {
+     "role": "Assistant",
+     "id": 256027
+    },
+    {
+     "role": "Assistant",
+     "id": 256023
+    },
+    {
+     "role": "Assistant",
+     "id": 216878
+    },
+    {
+     "role": "Assistant",
+     "id": 185558
+    },
+    {
+     "role": "Assistant",
+     "id": 301278
+    },
+    {
+     "role": "Editing",
+     "id": 257544
+    },
+    {
+     "role": "Translator (English)",
+     "id": 219063
+    },
+    {
+     "role": "Translator (Portuguese)",
+     "id": 220710
+    },
+    {
+     "role": "Translator (Spanish)",
+     "id": 230866
+    },
+    {
+     "role": "Translator (Spanish)",
+     "id": 230879
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 846
+    },
+    {
+     "score": 20,
+     "amount": 304
+    },
+    {
+     "score": 30,
+     "amount": 680
+    },
+    {
+     "score": 40,
+     "amount": 1093
+    },
+    {
+     "score": 50,
+     "amount": 2712
+    },
+    {
+     "score": 60,
+     "amount": 4775
+    },
+    {
+     "score": 70,
+     "amount": 14708
+    },
+    {
+     "score": 80,
+     "amount": 32685
+    },
+    {
+     "score": 90,
+     "amount": 57152
+    },
+    {
+     "score": 100,
+     "amount": 41545
+    }
+   ]
+  },
+  "113415": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 126635,
+     "voiceActors": [
+      119617,
+      120248
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 127212,
+     "voiceActors": [
+      119319,
+      195227
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 127691,
+     "voiceActors": [
+      95513,
+      103491
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 133700,
+     "voiceActors": [
+      106787,
+      195228
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 133699,
+     "voiceActors": [
+      95079,
+      95180
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 133701,
+     "voiceActors": [
+      95095,
+      128717
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 133702,
+     "voiceActors": [
+      105989,
+      115853
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 133704,
+     "voiceActors": [
+      95591,
+      101457
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 125415
+    },
+    {
+     "role": "Director",
+     "id": 123074
+    },
+    {
+     "role": "Assistant Director",
+     "id": 142936
+    },
+    {
+     "role": "Series Composition",
+     "id": 99012
+    },
+    {
+     "role": "Character Design",
+     "id": 101185
+    },
+    {
+     "role": "Art Director",
+     "id": 211545
+    },
+    {
+     "role": "Color Design",
+     "id": 173676
+    },
+    {
+     "role": "Director of Photography",
+     "id": 187695
+    },
+    {
+     "role": "Editing",
+     "id": 121967
+    },
+    {
+     "role": "CG Producer",
+     "id": 172647
+    },
+    {
+     "role": "CG Director",
+     "id": 157075
+    },
+    {
+     "role": "CG Director",
+     "id": 157076
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 2152
+    },
+    {
+     "score": 20,
+     "amount": 656
+    },
+    {
+     "score": 30,
+     "amount": 1544
+    },
+    {
+     "score": 40,
+     "amount": 2500
+    },
+    {
+     "score": 50,
+     "amount": 7956
+    },
+    {
+     "score": 60,
+     "amount": 15599
+    },
+    {
+     "score": 70,
+     "amount": 55542
+    },
+    {
+     "score": 80,
+     "amount": 128794
+    },
+    {
+     "score": 90,
+     "amount": 185901
+    },
+    {
+     "score": 100,
+     "amount": 121192
+    }
+   ]
+  },
+  "118586": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 176754,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 183965,
+     "voiceActors": []
+    },
+    {
+     "role": "MAIN",
+     "id": 184313,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184310,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184311,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184312,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 205177,
+     "voiceActors": []
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 219110,
+     "voiceActors": []
+    }
+   ],
+   "staff": [
+    {
+     "role": "Story",
+     "id": 122202
+    },
+    {
+     "role": "Art",
+     "id": 170189
+    },
+    {
+     "role": "Editing",
+     "id": 251859
+    },
+    {
+     "role": "Editing",
+     "id": 301998
+    },
+    {
+     "role": "Translator (French)",
+     "id": 222782
+    },
+    {
+     "role": "Translator (English)",
+     "id": 266712
+    },
+    {
+     "role": "Translator (Polish)",
+     "id": 280682
+    },
+    {
+     "role": "Translator (Turkish)",
+     "id": 275256
+    },
+    {
+     "role": "Lettering (English)",
+     "id": 223785
+    },
+    {
+     "role": "Translator (Portuguese: vol 14-)",
+     "id": 225687
+    },
+    {
+     "role": "Editing (Portuguese)",
+     "id": 242324
+    },
+    {
+     "role": "Lettering (Portuguese)",
+     "id": 242324
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 88
+    },
+    {
+     "score": 20,
+     "amount": 18
+    },
+    {
+     "score": 30,
+     "amount": 56
+    },
+    {
+     "score": 40,
+     "amount": 111
+    },
+    {
+     "score": 50,
+     "amount": 238
+    },
+    {
+     "score": 60,
+     "amount": 444
+    },
+    {
+     "score": 70,
+     "amount": 1393
+    },
+    {
+     "score": 80,
+     "amount": 3410
+    },
+    {
+     "score": 90,
+     "amount": 7365
+    },
+    {
+     "score": 100,
+     "amount": 6812
+    }
+   ]
+  },
+  "127230": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 137079,
+     "voiceActors": [
+      133625,
+      119619
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 130102,
+     "voiceActors": [
+      284463,
+      95158,
+      156142,
+      148736
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 137081,
+     "voiceActors": [
+      158510,
+      110919,
+      152255,
+      128751
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 137080,
+     "voiceActors": [
+      124923,
+      152393
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 170266,
+     "voiceActors": [
+      111453,
+      105881
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 144596,
+     "voiceActors": [
+      95655,
+      128754
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 174264,
+     "voiceActors": [
+      109251,
+      142143
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 157231,
+     "voiceActors": [
+      96637,
+      127748
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 119917
+    },
+    {
+     "role": "Director",
+     "id": 133512
+    },
+    {
+     "role": "Action Director",
+     "id": 112047
+    },
+    {
+     "role": "Character Design",
+     "id": 136053
+    },
+    {
+     "role": "Layout Design",
+     "id": 142579
+    },
+    {
+     "role": "Prop Design",
+     "id": 147503
+    },
+    {
+     "role": "Costume Design",
+     "id": 147503
+    },
+    {
+     "role": "Art Director",
+     "id": 103102
+    },
+    {
+     "role": "Color Design",
+     "id": 128665
+    },
+    {
+     "role": "Director of Photography",
+     "id": 187695
+    },
+    {
+     "role": "Assistant Director of Photography",
+     "id": 270657
+    },
+    {
+     "role": "Assistant Director of Photography",
+     "id": 275147
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 1393
+    },
+    {
+     "score": 20,
+     "amount": 475
+    },
+    {
+     "score": 30,
+     "amount": 1050
+    },
+    {
+     "score": 40,
+     "amount": 1668
+    },
+    {
+     "score": 50,
+     "amount": 4841
+    },
+    {
+     "score": 60,
+     "amount": 9603
+    },
+    {
+     "score": 70,
+     "amount": 33627
+    },
+    {
+     "score": 80,
+     "amount": 82301
+    },
+    {
+     "score": 90,
+     "amount": 111349
+    },
+    {
+     "score": 100,
+     "amount": 59895
+    }
+   ]
+  },
+  "130003": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 261674,
+     "voiceActors": [
+      126963
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 257562,
+     "voiceActors": [
+      118475
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 264529,
+     "voiceActors": [
+      213951
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 266041,
+     "voiceActors": [
+      132768
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 289055,
+     "voiceActors": [
+      109131
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 289057,
+     "voiceActors": [
+      95820
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 289056,
+     "voiceActors": [
+      109131
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 293861,
+     "voiceActors": [
+      127542
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 144218
+    },
+    {
+     "role": "Director",
+     "id": 134254
+    },
+    {
+     "role": "Assistant Director",
+     "id": 192612
+    },
+    {
+     "role": "Series Composition",
+     "id": 109915
+    },
+    {
+     "role": "Character Design",
+     "id": 133370
+    },
+    {
+     "role": "Original Work Assistance",
+     "id": 289095
+    },
+    {
+     "role": "Prop Design",
+     "id": 169960
+    },
+    {
+     "role": "Title Logo Design",
+     "id": 224718
+    },
+    {
+     "role": "Art Director",
+     "id": 119570
+    },
+    {
+     "role": "Art Design",
+     "id": 199887
+    },
+    {
+     "role": "Color Design",
+     "id": 148326
+    },
+    {
+     "role": "Director of Photography",
+     "id": 166760
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 509
+    },
+    {
+     "score": 20,
+     "amount": 120
+    },
+    {
+     "score": 30,
+     "amount": 288
+    },
+    {
+     "score": 40,
+     "amount": 412
+    },
+    {
+     "score": 50,
+     "amount": 1321
+    },
+    {
+     "score": 60,
+     "amount": 2662
+    },
+    {
+     "score": 70,
+     "amount": 10497
+    },
+    {
+     "score": 80,
+     "amount": 27128
+    },
+    {
+     "score": 90,
+     "amount": 49858
+    },
+    {
+     "score": 100,
+     "amount": 41127
+    }
+   ]
+  },
+  "140960": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 138102,
+     "voiceActors": [
+      95869,
+      144358
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 138100,
+     "voiceActors": [
+      112215,
+      120247
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 138101,
+     "voiceActors": [
+      102695,
+      108235
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 36309,
+     "voiceActors": [
+      105273,
+      127810
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 150423,
+     "voiceActors": [
+      95052,
+      129030
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 150424,
+     "voiceActors": [
+      119740,
+      95313
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 150425,
+     "voiceActors": [
+      95819,
+      227375,
+      120210
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 157887,
+     "voiceActors": [
+      95428,
+      95475
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 98543
+    },
+    {
+     "role": "Director",
+     "id": 100655
+    },
+    {
+     "role": "Assistant Director",
+     "id": 134799
+    },
+    {
+     "role": "Assistant Director",
+     "id": 136214
+    },
+    {
+     "role": "Assistant Director",
+     "id": 138510
+    },
+    {
+     "role": "Series Composition",
+     "id": 100655
+    },
+    {
+     "role": "Character Design",
+     "id": 126735
+    },
+    {
+     "role": "Prop Design",
+     "id": 132093
+    },
+    {
+     "role": "Prop Design",
+     "id": 149586
+    },
+    {
+     "role": "Prop Design",
+     "id": 194215
+    },
+    {
+     "role": "Art Director",
+     "id": 103507
+    },
+    {
+     "role": "Art Director",
+     "id": 118978
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 1093
+    },
+    {
+     "score": 20,
+     "amount": 340
+    },
+    {
+     "score": 30,
+     "amount": 915
+    },
+    {
+     "score": 40,
+     "amount": 1521
+    },
+    {
+     "score": 50,
+     "amount": 5221
+    },
+    {
+     "score": 60,
+     "amount": 10586
+    },
+    {
+     "score": 70,
+     "amount": 35209
+    },
+    {
+     "score": 80,
+     "amount": 77696
+    },
+    {
+     "score": 90,
+     "amount": 94761
+    },
+    {
+     "score": 100,
+     "amount": 54988
+    }
+   ]
+  },
+  "154587": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 176754,
+     "voiceActors": [
+      112215,
+      119697
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 183965,
+     "voiceActors": [
+      124390,
+      120733
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 184313,
+     "voiceActors": [
+      133507,
+      115100,
+      148764,
+      95414
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184311,
+     "voiceActors": [
+      95270,
+      119609
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184310,
+     "voiceActors": [
+      95236,
+      95039
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 184312,
+     "voiceActors": [
+      95926,
+      116333
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 219733,
+     "voiceActors": [
+      95100,
+      95511
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 315278,
+     "voiceActors": [
+      95025,
+      138011
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Story",
+     "id": 122202
+    },
+    {
+     "role": "Original Character Design",
+     "id": 170189
+    },
+    {
+     "role": "Director",
+     "id": 134254
+    },
+    {
+     "role": "Series Composition",
+     "id": 119119
+    },
+    {
+     "role": "Action Director",
+     "id": 131949
+    },
+    {
+     "role": "Character Design",
+     "id": 140343
+    },
+    {
+     "role": "Original Work Assistance",
+     "id": 301998
+    },
+    {
+     "role": "Original Work Assistance",
+     "id": 251859
+    },
+    {
+     "role": "Original Work Assistance",
+     "id": 225507
+    },
+    {
+     "role": "Title Logo Design",
+     "id": 315812
+    },
+    {
+     "role": "Design Works",
+     "id": 122660
+    },
+    {
+     "role": "Design Works",
+     "id": 132969
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 1183
+    },
+    {
+     "score": 20,
+     "amount": 231
+    },
+    {
+     "score": 30,
+     "amount": 428
+    },
+    {
+     "score": 40,
+     "amount": 708
+    },
+    {
+     "score": 50,
+     "amount": 1733
+    },
+    {
+     "score": 60,
+     "amount": 2550
+    },
+    {
+     "score": 70,
+     "amount": 8587
+    },
+    {
+     "score": 80,
+     "amount": 22890
+    },
+    {
+     "score": 90,
+     "amount": 73100
+    },
+    {
+     "score": 100,
+     "amount": 109382
+    }
+   ]
+  },
+  "171018": {
+   "characters": [
+    {
+     "role": "MAIN",
+     "id": 222593,
+     "voiceActors": [
+      111635,
+      227906
+     ]
+    },
+    {
+     "role": "MAIN",
+     "id": 222594,
+     "voiceActors": [
+      148220,
+      128719
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 245466,
+     "voiceActors": [
+      106622,
+      153210
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 239956,
+     "voiceActors": [
+      95075,
+      95536
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 309827,
+     "voiceActors": [
+      95123,
+      96085
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 245467,
+     "voiceActors": [
+      95195,
+      128618
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 270705,
+     "voiceActors": [
+      95001,
+      216957
+     ]
+    },
+    {
+     "role": "SUPPORTING",
+     "id": 309828,
+     "voiceActors": [
+      95836,
+      183735
+     ]
+    }
+   ],
+   "staff": [
+    {
+     "role": "Original Creator",
+     "id": 216878
+    },
+    {
+     "role": "Director",
+     "id": 158697
+    },
+    {
+     "role": "Assistant Director",
+     "id": 249262
+    },
+    {
+     "role": "Series Composition",
+     "id": 99012
+    },
+    {
+     "role": "Character Design",
+     "id": 102427
+    },
+    {
+     "role": "Title Logo Design",
+     "id": 347498
+    },
+    {
+     "role": "Art Director",
+     "id": 119687
+    },
+    {
+     "role": "Color Design",
+     "id": 135988
+    },
+    {
+     "role": "Color Design",
+     "id": 170288
+    },
+    {
+     "role": "Director of Photography",
+     "id": 133409
+    },
+    {
+     "role": "Editing",
+     "id": 132974
+    },
+    {
+     "role": "Sound Director",
+     "id": 105138
+    }
+   ],
+   "scoreDistribution": [
+    {
+     "score": 10,
+     "amount": 974
+    },
+    {
+     "score": 20,
+     "amount": 378
+    },
+    {
+     "score": 30,
+     "amount": 752
+    },
+    {
+     "score": 40,
+     "amount": 1193
+    },
+    {
+     "score": 50,
+     "amount": 3139
+    },
+    {
+     "score": 60,
+     "amount": 5762
+    },
+    {
+     "score": 70,
+     "amount": 19648
+    },
+    {
+     "score": 80,
+     "amount": 48814
+    },
+    {
+     "score": 90,
+     "amount": 64964
+    },
+    {
+     "score": 100,
+     "amount": 31660
+    }
+   ]
+  }
+ },
+ "characters": {
+  "36309": {
+   "id": 36309,
+   "name": {
+    "full": "Narrator",
+    "native": "ナレーター",
+    "alternative": [
+     "Katarite (語り手)",
+     "Narration (ナレーション)",
+     "Narrador",
+     "Rozprávač",
+     "Vyprávěč",
+     "Dış ses",
+     "Narratore",
+     "Pripovjedač",
+     "Narradora",
+     "Рассказчик",
+     "Người dẫn chuyện",
+     "Tagapagsalaysay",
+     "내레이터",
+     "Narratore",
+     "Erzählperson",
+     "מספר",
+     "Narrátor",
+     "讲述人",
+     "راوي",
+     "Forteller",
+     "Berättare",
+     "Αφηγητής",
+     "Narrate",
+     "旁白"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/36309",
+   "favourites": 2235,
+   "description": "This character page is set to represent and list all narrators, which haven't been given a visual representation of themselves in their respective work. \n\nPlease add other narrator characters, which were given a visual representation of themselves, separately from this narrator page.",
+   "gender": null,
+   "age": null
+  },
+  "40881": {
+   "id": 40881,
+   "name": {
+    "full": "Mikasa Ackerman",
+    "native": "ミカサ・アッカーマン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/40881",
+   "favourites": 27026,
+   "description": "__Position:__ 104th Training Corps, Survey Corps\n__Relatives:__ [Birth Mother](https://anilist.co/character/84341/Mikasa-no-Haha), [Birth Father](https://anilist.co/character/84339/Mikasa-no-Chichi), [Grisha Yaeger](https://anilist.co/character/62477/Grisha-Yeager) (Foster Father), [Carla Yaeger](ht",
+   "gender": "Female",
+   "age": "15-"
+  },
+  "40882": {
+   "id": 40882,
+   "name": {
+    "full": "Eren Yeager",
+    "native": "エレン・イェーガー",
+    "alternative": [
+     "Eren Jaeger",
+     "Eren Jäger",
+     "Shi ni Isogi Yarou (死に急ぎ野郎)",
+     "Suicidal Maniac"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/40882",
+   "favourites": 33229,
+   "description": "__Affiliation:__ 104th Trainees Squad, Survey Corps. \n\nEren was born to [Carla](https://anilist.co/character/62475/Yeager-Carla) and [Grisha Yeager](https://anilist.co/character/62477/Yeager-Grisha) in Shiganshina District within the southern region of Wall Maria. He grew up in the town with his par",
+   "gender": "Male",
+   "age": "15-"
+  },
+  "45627": {
+   "id": 45627,
+   "name": {
+    "full": "Levi",
+    "native": "リヴァイ",
+    "alternative": [
+     "Levi Heichou (リヴァイ兵長)",
+     "Captain Levi",
+     "Jinrui Saikyou no Heishi (人類最強の兵士)",
+     "Humanity's Strongest Soldier",
+     "Heishichou (兵士長)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/45627",
+   "favourites": 40427,
+   "description": "Squad Captain of the Special Operations Squad (known as Squad Levi) within the Survey Corps. He is known as humanity's strongest soldier. \n\nLevi is abrasive, blunt, and has a strong respect for structure and discipline. He is a clean-freak, demanding spotless cleanliness of himself, his equipment, a",
+   "gender": "Male",
+   "age": null
+  },
+  "45887": {
+   "id": 45887,
+   "name": {
+    "full": "Sasha Blouse",
+    "native": "サシャ・ブラウス",
+    "alternative": [
+     "Sasha Braus",
+     "Imo Onna (芋女)",
+     "Potato Girl"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/45887",
+   "favourites": 8645,
+   "description": "__Initial Height:__ 168cm\n__Affiliations__: 104th Cadet Corps, Survey Corps; Soldier\n__Relatives__: [Artur Blouse](https://anilist.co/character/131281/Artur-Blouse) (Father), [Lisa Blouse](https://anilist.co/character/134952/Lisa-Blouse) (Mother)\n\nOriginally from Dauper, a remote and scarcely popula",
+   "gender": "Female",
+   "age": "16-"
+  },
+  "46484": {
+   "id": 46484,
+   "name": {
+    "full": "Reiner Braun",
+    "native": "ライナー・ブラウン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/46484",
+   "favourites": 8084,
+   "description": "__Height__: 185 cm (6'1\")\n\nMember of the Survey Corps and former cadet of the 104th Training Corps. Reiner is a passionate and strong-willed young man with a strong sense of duty. He ranked 2nd in his training class upon graduation, finishing behind only [Mikasa](https://anilist.co/character/40881).",
+   "gender": "Male",
+   "age": "17-"
+  },
+  "46486": {
+   "id": 46486,
+   "name": {
+    "full": "Connie Springer",
+    "native": "コニー・スプリンガー",
+    "alternative": [
+     "Conny"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/46486",
+   "favourites": 2479,
+   "description": "__Height__: 158 cm (5'2\")  \n__Relatives:__ [Mother](https://anilist.co/character/137287/Conny-no-Haha), Martin Springer (Brother), Sunny Springer (Sister)\n\nConnie Springer is a graduate of the 104th Training Corps, having ranked 8th in class. He is known to be one of the quickest soldiers while usin",
+   "gender": "Male",
+   "age": "15-"
+  },
+  "46488": {
+   "id": 46488,
+   "name": {
+    "full": "Bertolt Hoover",
+    "native": "ベルトルト・フーバー",
+    "alternative": [
+     "Bertholdt"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/46488",
+   "favourites": 817,
+   "description": "__Height__: 192 cm (6'3\")  \n__Affiliation__: Survey Corps\n\nMember of the Survey Corps and former cadet of the 104th Training Corps. Bertoldt ranked 3rd in his training class upon graduation, finishing behind only [Mikasa](https://anilist.co/character/40881) and his hometown friend [Reiner](https://a",
+   "gender": "Male",
+   "age": "16-"
+  },
+  "46494": {
+   "id": 46494,
+   "name": {
+    "full": "Armin Arlert",
+    "native": "アルミン・アルレルト",
+    "alternative": [
+     "Armin Arlelt"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/46494",
+   "favourites": 14908,
+   "description": "__Position:__ 104th Trainees Squad, Survey Corps\n__Relatives:__ [Grandfather](https://anilist.co/character/84313/Armin-no-Ojiisan)\n\nArmin is a young boy who was born and raised in the Shiganshina District within the walls, being childhood friends with both [Eren Yeager](https://anilist.co/character/",
+   "gender": "Male",
+   "age": "15-"
+  },
+  "89334": {
+   "id": 89334,
+   "name": {
+    "full": "Arataka Reigen",
+    "native": "霊幻新隆",
+    "alternative": [
+     "The Century's Greatest Psychic",
+     "Master"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/89334",
+   "favourites": 24769,
+   "description": "[Mob's](https://anilist.co/character/89616) mentor and boss in the Mob Psycho 100 series. He owns a business exorcising ghosts and is a self-proclaimed psychic. \n\nHe is Mob's moral compass. He was the first person to ever consider Mob as normal and his teachings have never failed Mob.\n",
+   "gender": "Male",
+   "age": "28-"
+  },
+  "89616": {
+   "id": 89616,
+   "name": {
+    "full": "Shigeo Kageyama",
+    "native": "影山茂夫",
+    "alternative": [
+     "Mob (モブ)",
+     "White T Poison",
+     "Shige",
+     "Shadow Leader"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/89616",
+   "favourites": 20698,
+   "description": "He is the assistant and disciple of [Arataka Reigen](https://anilist.co/character/89334/Reigen-Arataka). He is also the newest member of the Body Improvement Club.\n\nShigeo is a quiet and polite individual who tries to live a normal life despite having strong telepathic power, he wants to be seen as ",
+   "gender": "Male",
+   "age": "14"
+  },
+  "89617": {
+   "id": 89617,
+   "name": {
+    "full": "Ekubo",
+    "native": "エクボ",
+    "alternative": [
+     "Dimple",
+     "Covinhas",
+     "Fossette"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/89617",
+   "favourites": 3126,
+   "description": "Ekubo is a self-proclaimed upper-class evil spirit who has aligned himself with [Mob](https://anilist.co/character/89616) after being defeated by him.\n\nEkubo wants to be a god. Specifically, he wants to be worshipped by all humanity. \n~!Despite having that kind of ego, he didn't hesitate to put hims",
+   "gender": "Male",
+   "age": null
+  },
+  "89618": {
+   "id": 89618,
+   "name": {
+    "full": "Ritsu Kageyama",
+    "native": "影山律",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/89618",
+   "favourites": 1521,
+   "description": "__Height:__ 159.4 cm\n\nRitsu is very clever and apparently serious, he also serves on the student council and excels in academics and everything else he tries. None of that matters to him as much as psychic power, however, his brother is more important to him than anyone or anything else.\n\n~!Before h",
+   "gender": "Male",
+   "age": "13"
+  },
+  "89619": {
+   "id": 89619,
+   "name": {
+    "full": "Tenga Onigawara",
+    "native": "鬼瓦天牙",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/89619",
+   "favourites": 351,
+   "description": "Tenga Onigawara is the leader of Salt Middle School and an unofficial member of the Body Improvement Club.",
+   "gender": "Male",
+   "age": "14"
+  },
+  "89620": {
+   "id": 89620,
+   "name": {
+    "full": "Tome Kurata",
+    "native": "暗田トメ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/89620",
+   "favourites": 547,
+   "description": "__School:__ Salt Middle School\n__School club:__ Telepathy Club (President)\n\nTome seems to be a slacker but is passionate about the possibility of using telepathy to contact extraterrestrials. However, when the Telepathy Club's research into the matter bears no results, she quickly gives up. When she",
+   "gender": "Female",
+   "age": "15"
+  },
+  "89621": {
+   "id": 89621,
+   "name": {
+    "full": "Teruki Hanazawa",
+    "native": "花沢輝気",
+    "alternative": [
+     "Teru"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/89621",
+   "favourites": 2379,
+   "description": "__Height:__ 161.4 cm\n\nHanazawa Teruki is an esper who was first introduced as an antagonist, but later became [Mob](https://anilist.co/character/89616/Kageyama-Shigeo)'s friend after being defeated by him. He was the shadow leader (urabanchou) of Black Vinegar Middle School, using his psychic powers",
+   "gender": "Male",
+   "age": "14"
+  },
+  "126635": {
+   "id": 126635,
+   "name": {
+    "full": "Megumi Fushiguro",
+    "native": "伏黒恵",
+    "alternative": [
+     "Sea Urchin Head"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/126635",
+   "favourites": 17974,
+   "description": "__Species:__ Human\n__Occupation:__ Sorcerer, Student\n__Affiliation:__ Jujutsu High\n__Grade:__ Grade 2 Sorcerer\n__Cursed Technique:__ 10 Shadows\n\nMegumi is the deuteragonist of the Jujutsu Kaisen series. He is a first-year student at Jujutsu High and also a descendant of the Zenin Family.\n\nWhile outw",
+   "gender": "Male",
+   "age": "15"
+  },
+  "127212": {
+   "id": 127212,
+   "name": {
+    "full": "Yuuji Itadori",
+    "native": "虎杖悠仁",
+    "alternative": [
+     "Sukuna's Vessel",
+     "The Tiger of West Junior High"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/127212",
+   "favourites": 21811,
+   "description": "**Species:** Human\n**Occupation:** Sorcerer, Student, Vessel\n**Affiliation:** Jujutsu High\n\nYuuji is a fair person who cares greatly for not only his comrades but anyone he views as people with their own wills, despite how deep or shallow his connection to them is. He cares greatly for the \"value of",
+   "gender": "Male",
+   "age": "15"
+  },
+  "127691": {
+   "id": 127691,
+   "name": {
+    "full": "Satoru Gojou",
+    "native": "五条悟",
+    "alternative": [
+     "Satoru Gojo"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/127691",
+   "favourites": 40452,
+   "description": "__Occupation:__ Jujutsu Sorcerer, Teacher\n__Affiliation:__ Tokyo Metropolitan Curse Technical College, Gojou Family\n__Grade:__ Special Grade Sorcerer\n__Cursed Technique:__ Six Eyes, Limitless\n\nSatoru Gojou is one of the main protagonists of the Jujutsu Kaisen series. He is a special-grade jujutsu so",
+   "gender": "Male",
+   "age": "28"
+  },
+  "130102": {
+   "id": 130102,
+   "name": {
+    "full": "Denji",
+    "native": "デンジ",
+    "alternative": [
+     "Chainsaw Man (チェンソーマン)",
+     "Chainsaw Devil",
+     "Chainsaw-sama (チェンソー様)",
+     "Lord Chainsaw",
+     "Chainsaw-kun (チェンソー君)",
+     "Chainsaw Kid",
+     "Akai Chainsaw Man (赤いチェンソーマン)",
+     "Red Chainsaw Man"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/130102",
+   "favourites": 21416,
+   "description": "__Height:__ 173 cm (5'8\"), Devil Form - 180 cm (5'11\")\n\nDenji is Chainsaw Man's Human Form. He became Chainsaw Man after his dead body was resurrected by his pet dog, [Pochita](https://anilist.co/character/170266/Pochita).\n\nHe is a Public Safety Devil Hunter who works under [Makima](https://anilist.",
+   "gender": "Male",
+   "age": "16-"
+  },
+  "133699": {
+   "id": 133699,
+   "name": {
+    "full": "Suguru Getou",
+    "native": "夏油傑",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/133699",
+   "favourites": 8430,
+   "description": "__Species:__ Human\n__Height:__ 183 cm\n__Occupation:__ Curse User\n__Grade:__ Special Grade Curse User\n__Cursed Technique:__ Cursed Spirit Manipulation\n\nSuguru Getou is an antagonist in both the Jujutsu Kaisen series and its prequel Jujutsu Kaisen 0: Jujutsu High. \n\n~!He was originally a student of [M",
+   "gender": "Male",
+   "age": "27"
+  },
+  "133700": {
+   "id": 133700,
+   "name": {
+    "full": "Nobara Kugisaki",
+    "native": "釘崎野薔薇",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/133700",
+   "favourites": 13876,
+   "description": "__Occupation:__ Jujutsu Sorcerer, Student\n__Affiliation:__ Tokyo Jujutsu High\n__Grade:__ Grade 3 Sorcerer\n\nShe is a first-year student and grade 3 jujutsu sorcerer at Tokyo Jujutsu High studying under [Satoru Gojo](https://anilist.co/character/127691) alongside [Yuji](https://anilist.co/character/12",
+   "gender": "Female",
+   "age": "16"
+  },
+  "133701": {
+   "id": 133701,
+   "name": {
+    "full": "Sukuna",
+    "native": "宿儺",
+    "alternative": [
+     "Double-Faced Specter",
+     "King of Curses",
+     "Ryoumen Sukuna (両面宿儺)",
+     "Disgraced One",
+     "The Fallen"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/133701",
+   "favourites": 12293,
+   "description": "__Species:__ Human, Reincarnated Sorcerer\n\nAccording to the legend, Sukuna was a demon with four arms and two faces who lived in the golden era of sorcery 1000 years ago. Sorcerers of the era gave their all to defeat him, but to no avail. Without ever being defeated, his body was split into 20 separ",
+   "gender": "Male",
+   "age": "1000+"
+  },
+  "133702": {
+   "id": 133702,
+   "name": {
+    "full": "Mahito",
+    "native": "真人",
+    "alternative": [
+     "Patchface"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/133702",
+   "favourites": 3019,
+   "description": "__Grade:__ Special Grade\n__Cursed Technique:__ Idle Transfiguration\n\nMahito is one of the primary antagonists of the Jujutsu Kaisen series. He is a Cursed Spirit allied with [Suguru Getou](https://anilist.co/character/133699/Getou-Suguru), [Jougo](https://anilist.co/character/156991/Jougo), [Hanami]",
+   "gender": "Male",
+   "age": null
+  },
+  "133704": {
+   "id": 133704,
+   "name": {
+    "full": "Kento Nanami",
+    "native": "七海建人",
+    "alternative": [
+     "Nanamin",
+     "7:3 Sorcerer"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/133704",
+   "favourites": 14062,
+   "description": "__Occupation:__ Sorcerer\n__Affiliation:__ Jujutsu High\n__Grade:__ Grade 1 Sorcerer\n__Cursed Technique:__ Ratio\n\nHe is a Grade 1 Jujutsu Sorcerer and a Tokyo Jujutsu High alumni. \n\nNanami is a very intelligent and reserved man who at first appears to be someone who is just very serious about his work",
+   "gender": "Male",
+   "age": "27"
+  },
+  "137079": {
+   "id": 137079,
+   "name": {
+    "full": "Power",
+    "native": "パワー",
+    "alternative": [
+     "Chi no Majin (血の魔人)",
+     "Blood Fiend",
+     "Pawako (パワ子)",
+     "Powy",
+     "Number One"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/137079",
+   "favourites": 20842,
+   "description": "Power is a fiend, a dead body possessed by a devil.\n\nShe is a Public Safety Devil Hunter who works (against her will) under [Makima](https://anilist.co/character/137080/Makima) as a member of an experimental squad in Tokyo Special Division 4. She works alongside her partner [Denji](https://anilist.c",
+   "gender": "Female",
+   "age": null
+  },
+  "137080": {
+   "id": 137080,
+   "name": {
+    "full": "Makima",
+    "native": "マキマ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/137080",
+   "favourites": 22516,
+   "description": "__Affiliation:__ Public Safety Devil Hunters\n\nMakima is a Public Safety Devil Hunter, who took [Denji](https://anilist.co/character/130102/Denji) as her human pet. She is one of the leading figures of Public Safety in Japan and has a considerable reputation among experienced Devil Hunters.",
+   "gender": "Female",
+   "age": null
+  },
+  "137081": {
+   "id": 137081,
+   "name": {
+    "full": "Aki Hayakawa",
+    "native": "早川アキ",
+    "alternative": [
+     "Chonmage (チョンマゲ)",
+     "Topknot"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/137081",
+   "favourites": 15040,
+   "description": "__Devil Contracts:__ [Fox Devil](https://anilist.co/character/290671/Kitsune-no-Akuma), [Curse Devil](https://anilist.co/character/174265/Noroi-no-Akuma), ~![Future Devil](https://anilist.co/character/172887/Mirai-no-Akuma)!~\n__Relatives:__ [Hahaoya Hayakawa](https://anilist.co/character/291241/Haya",
+   "gender": "Male",
+   "age": null
+  },
+  "138100": {
+   "id": 138100,
+   "name": {
+    "full": "Anya Forger",
+    "native": "アーニャ・フォージャー",
+    "alternative": [
+     "Test Subject 007",
+     "Anya Williams",
+     "Anya Levski",
+     "Anya Roche",
+     "Anya Klein",
+     "K-212",
+     "Princess Anya",
+     "Chihuahua Girl"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/138100",
+   "favourites": 13496,
+   "description": "__Occupation:__ First-Grade Student, Test Subject (Formerly)\n__Affiliation:__ Eden Academy, Unknown Organization (Formerly)\n__Relatives:__ <a href=\"https://anilist.co/character/138101/Loid-Forger\">Loid Forger</a> (Adoptive Father), <a href=\"https://anilist.co/character/138102/Yor-Forger\">Yor Forger<",
+   "gender": "Female",
+   "age": "6 (self asserted)"
+  },
+  "138101": {
+   "id": 138101,
+   "name": {
+    "full": "Loid Forger",
+    "native": "ロイド・フォージャー",
+    "alternative": [
+     "Tasogare (黄昏)",
+     "Twilight",
+     "Twain Foney",
+     "Papa",
+     "Roid",
+     "Loi-Loi",
+     "Loidman",
+     "Robert",
+     "Lionel",
+     "Lawrence",
+     "Roland Spoofy",
+     "Twi-Guy",
+     "Skumring"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/138101",
+   "favourites": 10315,
+   "description": "__Occupation:__ Psychiatrist, Spy (Covertly)\n__Affiliation:__ Berlint General Hospital, WISE (Covertly)\n__Relatives:__ <a href=\"https://anilist.co/character/138102/Yor-Forger\">Yor Forger</a> (Wife), <a href=\"https://anilist.co/character/138100/Anya-Forger\">Anya Forger</a> (Adoptive Daughter)\n\nLoid F",
+   "gender": "Male",
+   "age": null
+  },
+  "138102": {
+   "id": 138102,
+   "name": {
+    "full": "Yor Forger",
+    "native": "ヨル・フォージャー",
+    "alternative": [
+     "Yor Briar (ヨル・ブライア)",
+     "Ibara-hime (いばら姫)",
+     "Thorn Princess",
+     "Yorticia",
+     "Tornprinsessa"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/138102",
+   "favourites": 14656,
+   "description": "__Occupation:__ City Hall Clerk, Assassin (Covertly)\n__Affiliation:__ Berlint City Hall, Garden (Covertly)\n__Relatives:__ [Loid Forger](https://anilist.co/character/138101/Loid-Forger) (Husband), [Anya Forger](https://anilist.co/character/138100/Anya-Forger) (Adoptive Daughter), [Yuuri Briar](https:",
+   "gender": "Female",
+   "age": "27"
+  },
+  "144592": {
+   "id": 144592,
+   "name": {
+    "full": "Yuutarou Kurose",
+    "native": "黒瀬ユウタロウ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/144592",
+   "favourites": 125,
+   "description": "__Height:__ 165 cm (5'5\")\n__Devil Contract:__ ~![Punishment Devil](https://anilist.co/character/306237/Batsu-no-Akuma)!~\n\nA Public Safety Devil Hunter from Kyoto. He is partnered with [Michiko Tendou](https://anilist.co/character/144595/Michiko-Tendou).\n",
+   "gender": "Male",
+   "age": null
+  },
+  "144593": {
+   "id": 144593,
+   "name": {
+    "full": "Kishibe",
+    "native": "岸辺",
+    "alternative": [
+     "Shishou (師匠)",
+     "Master",
+     "Mad Dog Kishibe"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/144593",
+   "favourites": 2914,
+   "description": "__Height:__ 194 cm\n__Devil Contracts:__ ~!Claw Devil, Knife Devil, Needle Devil!~\n\nA Public Safety Devil Hunter from Special Division 1.\n\nKishibe is a grizzled man with scraggly facial hair and a stitched scar running across his left cheek from his mouth. He normally wears the standard Public Safety",
+   "gender": "Male",
+   "age": null
+  },
+  "144596": {
+   "id": 144596,
+   "name": {
+    "full": "Himeno",
+    "native": "姫野",
+    "alternative": [
+     "Vomit Girl",
+     "Gero Onna (ゲロ女)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/144596",
+   "favourites": 4478,
+   "description": "__Devil Contract:__ [Ghost Devil](https://anilist.co/character/174262/Yuurei-no-Akuma)\n__Relatives:__ [Unnamed Younger Sister](https://anilist.co/character/174283/Himeno-no-Imouto)\n\nA Public Safety Devil Hunter, working under [Makima](https://anilist.co/character/137080/Makima) as a member of Tokyo ",
+   "gender": "Female",
+   "age": null
+  },
+  "150423": {
+   "id": 150423,
+   "name": {
+    "full": "Becky Blackbell",
+    "native": "ベッキー・ブラックベル",
+    "alternative": [
+     "Deko Onna (デコ女)",
+     "Forehead Girl",
+     "Milady"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/150423",
+   "favourites": 622,
+   "description": "__Affiliation:__ Blackbell Family, Blackbell Heavy Industries, Eden Academy, Cecile Hall\n__Occupation:__ Student\n\nThe daughter of the CEO of Blackbell, a major military manufacturer. Attends Eden Academy as part of Cecil House, Group 3. Best friends with [Anya Forger](https://anilist.co/character/13",
+   "gender": "Female",
+   "age": "6"
+  },
+  "150424": {
+   "id": 150424,
+   "name": {
+    "full": "Damian Desmond",
+    "native": "ダミアン・デズモンド",
+    "alternative": [
+     "Boss-man",
+     "Sy-on",
+     "Jinan (じなん)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/150424",
+   "favourites": 1088,
+   "description": "__Height:__ 110 cm (3′7″)\n__Affiliation:__ Desmond Family, Eden Academy, Cecile Hall\n__Occupation:__ Student\n\nThe second son of [Donovan Desmond](https://anilist.co/character/180192/Desmond-Donovan) and attends Eden Academy as part of Cecile House, Group 3.  \n\nA young child with an arrogant and rude",
+   "gender": "Male",
+   "age": "6"
+  },
+  "150425": {
+   "id": 150425,
+   "name": {
+    "full": "Yuuri Briar",
+    "native": "ユーリ・ブライア",
+    "alternative": [
+     "Yuri Briar",
+     "Second Lieutenant Briar"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/150425",
+   "favourites": 781,
+   "description": "__Height:__ 179 cm (5′10\")\n__Affiliation:__ Ostania, Ministry for Foreign Affairs (Cover), State Security Service\n__Occupation:__ Diplomat (Formerly, Cover), Counterintelligence Agent\n\nYor Briar's younger brother who works in the State Security Service (SSS). He keeps his job at the SSS a secret fro",
+   "gender": "Male",
+   "age": "20"
+  },
+  "157231": {
+   "id": 157231,
+   "name": {
+    "full": "Bouryoku no Majin",
+    "native": "暴力の魔人",
+    "alternative": [
+     "Violence Fiend"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/157231",
+   "favourites": 565,
+   "description": "He is a Fiend and Public Safety Devil Hunter from Special Division 4.\n\nDespite his moniker as the Violence Fiend, he is extremely polite and straightforward. He apologized to [Beam](https://anilist.co/character/157232/Beam) after hitting him in self-defense and told the [Spider Devil](https://anilis",
+   "gender": "Male",
+   "age": null
+  },
+  "157887": {
+   "id": 157887,
+   "name": {
+    "full": "Sylvia Sherwood",
+    "native": "シルヴィア・シャーウッド",
+    "alternative": [
+     "Handler (管理官)",
+     "Fullmetal Lady (鋼鉄の淑女)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/157887",
+   "favourites": 462,
+   "description": "__Height:__ 173 cm\n\nShe is [Twilight](https://anilist.co/character/138101/Forger-Loid)'s main contact at WISE.",
+   "gender": "Female",
+   "age": null
+  },
+  "170266": {
+   "id": 170266,
+   "name": {
+    "full": "Pochita",
+    "native": "ポチタ",
+    "alternative": [
+     "Chainsaw no Akuma (チェンソーの悪魔)",
+     "Chainsaw Devil"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/170266",
+   "favourites": 5583,
+   "description": "Pochita appears to be a small red canine with a chainsaw like appendage protruding from the center of his head. Handles emerge from his body allowing him to be wielded like a chainsaw and his short tail is in the shape of a chainsaw's pull cord. Unlike most devils, Pochita communicated solely throug",
+   "gender": "Male",
+   "age": null
+  },
+  "174264": {
+   "id": 174264,
+   "name": {
+    "full": "Akane Sawatari ",
+    "native": "沢渡アカネ",
+    "alternative": [
+     "Hoodie Girl",
+     "Paakaa no Onna (パーカーの女)",
+     "Snake Girl",
+     "Hebi Onna (ヘビ女)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/174264",
+   "favourites": 99,
+   "description": "__Devil Contract:__ [Snake Devil](https://anilist.co/character/174269/Hebi-no-Akuma)\n\nAn enigmatic former Private Detective Hunter, she pledged her allegiance with the [Gun Devil](https://anilist.co/character/208942/Juu-no-Akuma) after making a contract with him and as a result, she seeks to obtain ",
+   "gender": "Female",
+   "age": null
+  },
+  "176754": {
+   "id": 176754,
+   "name": {
+    "full": "Frieren",
+    "native": "フリーレン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/176754",
+   "favourites": 23105,
+   "description": "Frieren is the protagonist of _Sousou no Frieren_ and [Fern](https://anilist.co/character/183965)'s master. She was the Mage of the Hero Party and traveled alongside Hero [Himmel](https://anilist.co/character/184311/Himmel), Warrior [Eisen](https://anilist.co/character/184312/Eisen), and Priest [Hei",
+   "gender": "Female",
+   "age": "1000+"
+  },
+  "183965": {
+   "id": 183965,
+   "name": {
+    "full": "Fern",
+    "native": "フェルン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/183965",
+   "favourites": 8930,
+   "description": "Fern is the young mage apprentice of [Frieren](https://anilist.co/character/176754/Frieren) and accompanies her as a member of her party. She is an orphaned war refugee originally from the Southern Lands, later adopted by  [Heiter](https://anilist.co/character/184310/Heiter) and placed under Frieren",
+   "gender": "Female",
+   "age": null
+  },
+  "184310": {
+   "id": 184310,
+   "name": {
+    "full": "Heiter",
+    "native": "ハイター",
+    "alternative": [
+     "Corrupt Priest"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/184310",
+   "favourites": 861,
+   "description": "A priest who is a part of the Hero's party. He later took care of [Fern](https://anilist.co/character/183965/Fern) until [Frieren](https://anilist.co/character/176754/Frieren) arrived.",
+   "gender": "Male",
+   "age": null
+  },
+  "184311": {
+   "id": 184311,
+   "name": {
+    "full": "Himmel",
+    "native": "ヒンメル",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/184311",
+   "favourites": 4793,
+   "description": "Hero and Leader of the party that defeated the Demon King, and a self-proclaimed handsome narcissist. He cares about his friends and can't help but help those in need. He had a great influence on [Frieren](https://anilist.co/character/176754/Frieren), with whom he had adventures for 10 years.\n",
+   "gender": "Male",
+   "age": null
+  },
+  "184312": {
+   "id": 184312,
+   "name": {
+    "full": "Eisen",
+    "native": "アイゼン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/184312",
+   "favourites": 972,
+   "description": "Dwarf warrior who was a part of the Hero's party, later became a mentor to [Stark](https://anilist.co/character/184313/Stark).",
+   "gender": "Male",
+   "age": null
+  },
+  "184313": {
+   "id": 184313,
+   "name": {
+    "full": "Stark",
+    "native": "シュタルク",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/184313",
+   "favourites": 6190,
+   "description": "Stark is a warrior who fights alongside [Frieren](https://anilist.co/character/176754/Frieren) and [Fern](https://anilist.co/character/183965/Fern). After his village was attacked by demons, he fled and became [Eisen](https://anilist.co/character/184312/Eisen)'s apprentice. At Eisen's instruction, h",
+   "gender": "Male",
+   "age": "17-18"
+  },
+  "205177": {
+   "id": 205177,
+   "name": {
+    "full": "Sein",
+    "native": "ザイン",
+    "alternative": [
+     "Goatee Priest"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/205177",
+   "favourites": 660,
+   "description": "Sein is a Priest from a small village in the Alt Woods. After [Frieren](https://anilist.co/character/176754/Frieren) spotted his talent, he joined her group for a period of time with the goal of reuniting with his childhood friend Gorilla.",
+   "gender": "Male",
+   "age": null
+  },
+  "219110": {
+   "id": 219110,
+   "name": {
+    "full": "Aura",
+    "native": "アウラ",
+    "alternative": [
+     "Dantoudai no Aura (断頭台のアウラ)",
+     "Aura the Guillotine"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/219110",
+   "favourites": 262,
+   "description": "Aura is one of the Seven Sages of Destruction directly serving the Demon King. \n\n~!She later was killed by [Frieren](https://anilist.co/character/176754/Frieren) after being commanded to kill herself using her own Auserlese.!~",
+   "gender": "Female",
+   "age": null
+  },
+  "219733": {
+   "id": 219733,
+   "name": {
+    "full": "Flamme",
+    "native": "フランメ",
+    "alternative": [
+     "The Great Mage Flamme"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/219733",
+   "favourites": 682,
+   "description": "She lived a millennium before the story and was [Frieren](https://anilist.co/character/176754/Frieren)'s teacher.",
+   "gender": "Female",
+   "age": null
+  },
+  "222593": {
+   "id": 222593,
+   "name": {
+    "full": "Ken Takakura",
+    "native": "高倉健",
+    "alternative": [
+     "Okarun (オカルン)",
+     "Ufok"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/222593",
+   "favourites": 4813,
+   "description": "He is a young male student with a firm belief that UFOs and aliens exist. Upon meeting [Momo Ayase](https://anilist.co/character/222594/Ayase-Momo) and taking up on her challenge to see if ghosts were real, Okarun became cursed by a yokai known as the [Turbo-Granny](https://anilist.co/character/2399",
+   "gender": "Male",
+   "age": null
+  },
+  "222594": {
+   "id": 222594,
+   "name": {
+    "full": "Momo Ayase",
+    "native": "綾瀬桃",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/222594",
+   "favourites": 7542,
+   "description": "After making friends with [Ken Takakura](https://anilist.co/character/222593), who she calls \"Okarun\" (due to refusing to call him by the same name as the actor she idolizes), Momo wishes to help restore his body back to normal after being cursed by a yokai and must overcome other paranormal activit",
+   "gender": "Female",
+   "age": null
+  },
+  "239956": {
+   "id": 239956,
+   "name": {
+    "full": "Turbo Babaa",
+    "native": "ターボババア",
+    "alternative": [
+     "Turbo Granny",
+     "100 Kiro Babaa (100キロババア)",
+     "100 km/hr Granny",
+     "Turbobabcia"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/239956",
+   "favourites": 909,
+   "description": "The yokai took on the form of a very elderly woman with long white shaggy hair and eyes that were stuck looking to the sides. When possessing her targets, she has her victims transform into a mirror image of herself, albeit with a large mouth with teeth that is capable of biting off body parts.\n\n~!A",
+   "gender": "Female",
+   "age": null
+  },
+  "245466": {
+   "id": 245466,
+   "name": {
+    "full": "Aira Shiratori",
+    "native": "白鳥愛羅",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/245466",
+   "favourites": 6190,
+   "description": "__Relatives:__ [Father](https://anilist.co/character/349655/Aira-no-Chichi)\n\nAfter becoming aware of the existence of the supernatural after collecting a mysterious golden ball, Aira proclaims herself as the \"chosen one\" that is on a mission to protect the world from evil and directs her attention t",
+   "gender": "Female",
+   "age": null
+  },
+  "245467": {
+   "id": 245467,
+   "name": {
+    "full": "Acrobatic Sarasara",
+    "native": "アクロバティックさらさら",
+    "alternative": [
+     "Acrobatic Silky",
+     "Acro-Silky",
+     "Acro-soyeuse"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/245467",
+   "favourites": 120,
+   "description": "Acrobatic Silky took on the form of a tall woman with long silky black hair. She had a narrow face with hollowed eyes, wrinkles on the upper half of her face, and a permanent lipstick smile that exposes her teeth. She walked around barefooted while wearing a red wide brimmed hat and a red dress.",
+   "gender": "Female",
+   "age": null
+  },
+  "257562": {
+   "id": 257562,
+   "name": {
+    "full": "Hitori Gotou",
+    "native": "後藤ひとり",
+    "alternative": [
+     "Bocchi-chan",
+     "Hitori Gotoh",
+     "guitarhero"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/257562",
+   "favourites": 12809,
+   "description": "Gotou Hitori is a shy, gloomy high-schooler who started learning guitar after seeing rock bands on TV, in the hope that she too could become as popular as them. However, after 2 years she has yet to make a single friend or join a band. She instead sits in her closet at home, recording guitar covers ",
+   "gender": "Female",
+   "age": "16"
+  },
+  "261674": {
+   "id": 261674,
+   "name": {
+    "full": "Nijika Ijichi",
+    "native": "伊地知虹夏",
+    "alternative": [
+     "Shimokitazawa no Daitenshi (下北沢の大天使)",
+     "Archangel of Shimokitazawa"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/261674",
+   "favourites": 6944,
+   "description": "An energetic and cheerful second-year high school student. She is the drummer of Kessoku Band and the organizer who takes care of [Hitori](https://anilist.co/character/257562). She has an older sister, [Seika](https://anilist.co/character/289054), who is the manager of the live house \"STARRY\" and ha",
+   "gender": "Female",
+   "age": "17"
+  },
+  "264529": {
+   "id": 264529,
+   "name": {
+    "full": "Ryou Yamada",
+    "native": "山田リョウ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/264529",
+   "favourites": 6624,
+   "description": "A cool and solitary second year of high school. She is in charge of the bass of Kessoku Band. She's the best friend of [Nijika](https://anilist.co/character/261674). Her hobbies are out of the ordinary, and she rejoices when called a weirdo. She lives with a wealthy family, but she spends much of he",
+   "gender": "Female",
+   "age": "17"
+  },
+  "266041": {
+   "id": 266041,
+   "name": {
+    "full": "Ikuyo Kita",
+    "native": "喜多郁代",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/266041",
+   "favourites": 4216,
+   "description": "A bright and popular first year of high school. She is in charge of the guitar and vocals of Kessoku Band. She is a cheerful character who likes to interact with people and can talk to her with a smile without hesitation, even when she meets her for the first time. She longs for [Ryo](https://anilis",
+   "gender": "Female",
+   "age": "16"
+  },
+  "270705": {
+   "id": 270705,
+   "name": {
+    "full": "Penny Chinkosu",
+    "native": "ぺニーチンコス",
+    "alternative": [
+     "Dover Demon (ドーバーデーモン)",
+     "Gig Worker (ギグワーカー)",
+     "Shako (シャコ)",
+     "Mantis Shrimp",
+     "Peeny-Weeny",
+     "Mr. Mantisian"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/270705",
+   "favourites": 256,
+   "description": "Peeny-Weeny, also known as the Dover Demon, is a Dover Demon's Race, he works for the Serpo in order to earn money for [his son's](https://anilist.co/character/270706/) blood transfusion.",
+   "gender": "Male",
+   "age": null
+  },
+  "282389": {
+   "id": 282389,
+   "name": {
+    "full": "Asa Mitaka",
+    "native": "三鷹アサ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/282389",
+   "favourites": 6111,
+   "description": "Asa Mitaka is an antisocial student. She isn't seen having interest in making friends nor talking to many people during school hours. She struggles to do the right thing, constantly weighing the circumstances and her own morals to decide the “right” choice, often figuratively and literally tripping ",
+   "gender": "Female",
+   "age": null
+  },
+  "282872": {
+   "id": 282872,
+   "name": {
+    "full": "Yoru",
+    "native": "ヨル",
+    "alternative": [
+     "Sensou no Akuma (戦争の悪魔)",
+     "War Devil"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/282872",
+   "favourites": 1743,
+   "description": "Yoru is the War Devil and a member of the Four Horsemen, who now occupies [Asa Mitaka](https://anilist.co/character/282389/Asa-Mitaka). Before inhabiting Asa's body, her appearance was that of a bird, largely resembling a potoo.\n\nYoru is first seen on top of a traffic light a few seconds prior to As",
+   "gender": "Female",
+   "age": null
+  },
+  "289055": {
+   "id": 289055,
+   "name": {
+    "full": "PA-san",
+    "native": "PAさん",
+    "alternative": [
+     "Otogi Alto (音戯アルト)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/289055",
+   "favourites": 1127,
+   "description": "__Height:__ 162cm\n\nMysterious looking female PA engineer with a mouth piercing. In her private life, she is active as a virtual Youtuber under the name \"Otogi Alto\" producing gameplay videos.",
+   "gender": "Female",
+   "age": "24"
+  },
+  "289056": {
+   "id": 289056,
+   "name": {
+    "full": "Jimihen",
+    "native": "ジミへン",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/289056",
+   "favourites": 168,
+   "description": "The Gotou family dog.",
+   "gender": null,
+   "age": null
+  },
+  "289057": {
+   "id": 289057,
+   "name": {
+    "full": "Naoki Gotou",
+    "native": "後藤直樹",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/289057",
+   "favourites": 58,
+   "description": "Hitori and Futari's father.",
+   "gender": "Male",
+   "age": null
+  },
+  "293861": {
+   "id": 293861,
+   "name": {
+    "full": "Shima Iwashita",
+    "native": "岩下志麻",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/293861",
+   "favourites": 48,
+   "description": "Drummer of the band \"SICK HACK\".",
+   "gender": "Female",
+   "age": "25"
+  },
+  "309827": {
+   "id": 309827,
+   "name": {
+    "full": "Serpo Seijin",
+    "native": "セルポ星人",
+    "alternative": [
+     "Alien Serpo",
+     "Serpoian"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/309827",
+   "favourites": 29,
+   "description": "Serupo Seijin are an entirely male alien race who come from Planet Serpo.",
+   "gender": "Male",
+   "age": null
+  },
+  "309828": {
+   "id": 309828,
+   "name": {
+    "full": "Flatwoods Monster",
+    "native": "フラットウッズ・モンスター",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/character/309828",
+   "favourites": 3,
+   "description": "An alien that was first sighted in the American town of Flatwoods.",
+   "gender": null,
+   "age": null
+  },
+  "315278": {
+   "id": 315278,
+   "name": {
+    "full": "Qual",
+    "native": "クヴァール",
+    "alternative": [
+     "Fuhai no Ken Rou (腐敗の賢老)",
+     "Elder Sage of Corruption",
+     "Kvar"
+    ]
+   },
+   "siteUrl": "https://anilist.co/character/315278",
+   "favourites": 35,
+   "description": "A feared and powerful demon who served the Demon King.",
+   "gender": "Male",
+   "age": null
+  }
+ },
+ "staff": {
+  "95001": {
+   "id": 95001,
+   "name": {
+    "full": "Tomokazu Seki",
+    "native": "関智一",
+    "alternative": [
+     "Seki Mondoya",
+     "Monto Hiraku (門戸開)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95001",
+   "favourites": 1834,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95025": {
+   "id": 95025,
+   "name": {
+    "full": "Hiroki Yasumoto",
+    "native": "安元洋貴",
+    "alternative": [
+     "左高蹴"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95025",
+   "favourites": 373,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95034": {
+   "id": 95034,
+   "name": {
+    "full": "Yuu Kobayashi",
+    "native": "小林ゆう",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95034",
+   "favourites": 1593,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95039": {
+   "id": 95039,
+   "name": {
+    "full": "Jason Douglas",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95039",
+   "favourites": 58,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95052": {
+   "id": 95052,
+   "name": {
+    "full": "Emiri Katou",
+    "native": "加藤英美里",
+    "alternative": [
+     "Emirin (えみりん)",
+     "Emily (えみりぃ)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95052",
+   "favourites": 848,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95075": {
+   "id": 95075,
+   "name": {
+    "full": "Mayumi Tanaka",
+    "native": "田中真弓",
+    "alternative": [
+     "Mayumi Abe (阿部真弓)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95075",
+   "favourites": 2502,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95079": {
+   "id": 95079,
+   "name": {
+    "full": "Takahiro Sakurai",
+    "native": "櫻井孝宏",
+    "alternative": [
+     "Michael Tanaka (マイケル田中)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95079",
+   "favourites": 6642,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95088": {
+   "id": 95088,
+   "name": {
+    "full": "Miyu Irino",
+    "native": "入野自由",
+    "alternative": [
+     "Miyu-Miyu"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95088",
+   "favourites": 1104,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95095": {
+   "id": 95095,
+   "name": {
+    "full": "Junichi Suwabe",
+    "native": "諏訪部順一",
+    "alternative": [
+     "Kevin Spicy",
+     "野牛博"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95095",
+   "favourites": 8299,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95100": {
+   "id": 95100,
+   "name": {
+    "full": "Atsuko Tanaka",
+    "native": "田中敦子",
+    "alternative": [
+     "Atsuko Satou (佐藤敦子)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95100",
+   "favourites": 644,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95118": {
+   "id": 95118,
+   "name": {
+    "full": "Hiroshi Kamiya",
+    "native": "神谷浩史",
+    "alternative": [
+     "HiroC (ヒロC)",
+     "Kousuke Kanda (神田浩介)",
+     "Kamiyan"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95118",
+   "favourites": 19247,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95123": {
+   "id": 95123,
+   "name": {
+    "full": "Kazuya Nakai",
+    "native": "中井和哉",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95123",
+   "favourites": 3532,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95146": {
+   "id": 95146,
+   "name": {
+    "full": "Akio Ootsuka",
+    "native": "大塚明夫",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95146",
+   "favourites": 2731,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95158": {
+   "id": 95158,
+   "name": {
+    "full": "Marina Inoue",
+    "native": "井上麻里奈",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95158",
+   "favourites": 2616,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95180": {
+   "id": 95180,
+   "name": {
+    "full": "Lex Lang",
+    "native": null,
+    "alternative": [
+     "Alexis Lang",
+     "Walter Lang"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95180",
+   "favourites": 44,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95195": {
+   "id": 95195,
+   "name": {
+    "full": "Kikuko Inoue",
+    "native": "井上喜久子",
+    "alternative": [
+     "井之上喜久子"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95195",
+   "favourites": 513,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95236": {
+   "id": 95236,
+   "name": {
+    "full": "Hiroki Touchi",
+    "native": "東地宏樹",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95236",
+   "favourites": 163,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95270": {
+   "id": 95270,
+   "name": {
+    "full": "Nobuhiko Okamoto",
+    "native": "岡本信彦",
+    "alternative": [
+     "N-kun"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95270",
+   "favourites": 10992,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95313": {
+   "id": 95313,
+   "name": {
+    "full": "Caitlin Glass",
+    "native": null,
+    "alternative": [
+     "Tiffany Patterson",
+     "Caitlin Tiffany Glass"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95313",
+   "favourites": 361,
+   "primaryOccupations": [
+    "Voice Actor",
+    "ADR Director"
+   ],
+   "languageV2": "English"
+  },
+  "95356": {
+   "id": 95356,
+   "name": {
+    "full": "Hiro Shimono",
+    "native": "下野紘",
+    "alternative": [
+     "Shimocchi (しもっち)",
+     "Sakura Kawagushi (川椰珱)",
+     "Sakura Kawatana (川梛珱)",
+     "Satsuki Komitsu (小満皐)",
+     "Yuu Shikae (鹿江悠)",
+     "TOMA"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95356",
+   "favourites": 3284,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95379": {
+   "id": 95379,
+   "name": {
+    "full": "David Matranga",
+    "native": null,
+    "alternative": [
+     "Ben Wabal"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95379",
+   "favourites": 546,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95414": {
+   "id": 95414,
+   "name": {
+    "full": "Brittney Karbowski",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95414",
+   "favourites": 1153,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95428": {
+   "id": 95428,
+   "name": {
+    "full": "Yuuko Kaida",
+    "native": "甲斐田裕子",
+    "alternative": [
+     "Yuhko Kaida"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95428",
+   "favourites": 328,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95475": {
+   "id": 95475,
+   "name": {
+    "full": "Stephanie Young",
+    "native": null,
+    "alternative": [
+     "Callie Young",
+     "Stephanie Brehm",
+     "Stephanie Young Brehm",
+     "Callie McHalen",
+     "Kelly McHalen",
+     "Melanie Mitchel"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95475",
+   "favourites": 108,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95511": {
+   "id": 95511,
+   "name": {
+    "full": "Lydia Mackay",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95511",
+   "favourites": 37,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95512": {
+   "id": 95512,
+   "name": {
+    "full": "Michael Sorich",
+    "native": null,
+    "alternative": [
+     "Mike Sorich"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95512",
+   "favourites": 21,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95513": {
+   "id": 95513,
+   "name": {
+    "full": "Yuuichi Nakamura",
+    "native": "中村悠一",
+    "alternative": [
+     "Chuutatsu (仲達)",
+     "Yuu-kyan (ゆうきゃん)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95513",
+   "favourites": 10034,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95536": {
+   "id": 95536,
+   "name": {
+    "full": "Barbara Goodson",
+    "native": null,
+    "alternative": [
+     "Betty Gustafson",
+     "Barbara Larsen",
+     "Jane Carroll",
+     "Bertha Greene"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95536",
+   "favourites": 26,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95591": {
+   "id": 95591,
+   "name": {
+    "full": "Kenjirou Tsuda",
+    "native": "津田健次郎",
+    "alternative": [
+     "TsudaKen",
+     "Kenbou",
+     "Kenjiro Tsuda"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95591",
+   "favourites": 20300,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95655": {
+   "id": 95655,
+   "name": {
+    "full": "Mariya Ise",
+    "native": "伊瀬茉莉也",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95655",
+   "favourites": 3720,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95666": {
+   "id": 95666,
+   "name": {
+    "full": "Robert McCollum",
+    "native": null,
+    "alternative": [
+     "Robert Howard",
+     "Rob McCollum"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95666",
+   "favourites": 174,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95672": {
+   "id": 95672,
+   "name": {
+    "full": "Yuuki Kaji",
+    "native": "梶裕貴",
+    "alternative": [
+     "Yuki Kaji",
+     "Yuu-tan (ゆうたん)",
+     "Kaji-kyun (梶きゅん)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95672",
+   "favourites": 15754,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95732": {
+   "id": 95732,
+   "name": {
+    "full": "Bryce Papenbrook",
+    "native": null,
+    "alternative": [
+     "Bryce Rothstein",
+     "Dick Smallberries Jr.",
+     "Rich Smallberries"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95732",
+   "favourites": 2461,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "95819": {
+   "id": 95819,
+   "name": {
+    "full": "Kenshou Ono",
+    "native": "小野賢章",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95819",
+   "favourites": 3021,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95820": {
+   "id": 95820,
+   "name": {
+    "full": "Junji Majima",
+    "native": "間島淳司",
+    "alternative": [
+     "須賀紀哉",
+     "マジ兄",
+     "マジー"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95820",
+   "favourites": 127,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95836": {
+   "id": 95836,
+   "name": {
+    "full": "Ryuuzaburou Ootomo",
+    "native": "大友龍三郎",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/95836",
+   "favourites": 103,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95869": {
+   "id": 95869,
+   "name": {
+    "full": "Saori Hayami",
+    "native": "早見沙織",
+    "alternative": [
+     "Saori Matsuo (松尾沙織)",
+     "Hayamin (はやみん)",
+     "Misao (みさお)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95869",
+   "favourites": 18214,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "95926": {
+   "id": 95926,
+   "name": {
+    "full": "Youji Ueda",
+    "native": "上田燿司",
+    "alternative": [
+     "上田陽司"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/95926",
+   "favourites": 81,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "96047": {
+   "id": 96047,
+   "name": {
+    "full": "Jessie James Grelle",
+    "native": null,
+    "alternative": [
+     "Joshua Grelle",
+     "Josh Grelle",
+     "Mina Marie Grelle"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/96047",
+   "favourites": 716,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "96085": {
+   "id": 96085,
+   "name": {
+    "full": "Benjamin Isaac Diskin",
+    "native": null,
+    "alternative": [
+     "Benjamin Diskin",
+     "Ben Diskin"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/96085",
+   "favourites": 314,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "96637": {
+   "id": 96637,
+   "name": {
+    "full": "Yuuya Uchida",
+    "native": "内田夕夜",
+    "alternative": [
+     "Hidekazu Uchida (内田秀和)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/96637",
+   "favourites": 37,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "96650": {
+   "id": 96650,
+   "name": {
+    "full": "Cherami Leigh",
+    "native": null,
+    "alternative": [
+     "Ceelee Rose",
+     "Cherami Leigh Kuehn",
+     "Cherami Kuehn"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/96650",
+   "favourites": 1165,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "96804": {
+   "id": 96804,
+   "name": {
+    "full": "Trina Nishimura",
+    "native": null,
+    "alternative": [
+     "Anita Neukar",
+     "Jennifer McDaniel",
+     "Roseanne Palmer"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/96804",
+   "favourites": 298,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "98543": {
+   "id": 98543,
+   "name": {
+    "full": "Tatsuya Endou",
+    "native": "遠藤達哉",
+    "alternative": [
+     "Tatsuya Endo",
+     "Tacuja Endó",
+     "엔도 타츠야"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/98543",
+   "favourites": 696,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "99012": {
+   "id": 99012,
+   "name": {
+    "full": "Hiroshi Seko",
+    "native": "瀬古浩司",
+    "alternative": [
+     "瀨古浩司",
+     "Kouji Seko"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/99012",
+   "favourites": 210,
+   "primaryOccupations": [
+    "Scriptwriter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "100088": {
+   "id": 100088,
+   "name": {
+    "full": "Tetsurou Araki",
+    "native": "荒木哲郎",
+    "alternative": [
+     "Saburou Mochizuki (望月三郎)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/100088",
+   "favourites": 672,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "100142": {
+   "id": 100142,
+   "name": {
+    "full": "Yui Ishikawa",
+    "native": "石川由依",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/100142",
+   "favourites": 5117,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "100626": {
+   "id": 100626,
+   "name": {
+    "full": "Yoshimasa Hosoya",
+    "native": "細谷佳正",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/100626",
+   "favourites": 2976,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "100655": {
+   "id": 100655,
+   "name": {
+    "full": "Kazuhiro Furuhashi",
+    "native": "古橋一浩",
+    "alternative": [
+     "Toshirou Mitaka (三鷹敏郎)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/100655",
+   "favourites": 117,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "101185": {
+   "id": 101185,
+   "name": {
+    "full": "Tadashi Hiramatsu",
+    "native": "平松禎史",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/101185",
+   "favourites": 112,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "101457": {
+   "id": 101457,
+   "name": {
+    "full": "David Vincent",
+    "native": null,
+    "alternative": [
+     "David Earnest"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/101457",
+   "favourites": 111,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "102071": {
+   "id": 102071,
+   "name": {
+    "full": "Yasuko Kobayashi",
+    "native": "小林靖子",
+    "alternative": [
+     "Yasuko Nyan (靖子にゃん)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/102071",
+   "favourites": 99,
+   "primaryOccupations": [
+    "Scriptwriter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "102427": {
+   "id": 102427,
+   "name": {
+    "full": "Naoyuki Onda",
+    "native": "恩田尚之",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/102427",
+   "favourites": 111,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "102695": {
+   "id": 102695,
+   "name": {
+    "full": "Takuya Eguchi",
+    "native": "江口拓也",
+    "alternative": [
+     "えぐー"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/102695",
+   "favourites": 3072,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "103083": {
+   "id": 103083,
+   "name": {
+    "full": "Satoshi Kadowaki",
+    "native": "門脇聡",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/103083",
+   "favourites": 8,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "103102": {
+   "id": 103102,
+   "name": {
+    "full": "Yuusuke Takeda",
+    "native": "竹田悠介",
+    "alternative": [
+     "竹田雄介"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/103102",
+   "favourites": 82,
+   "primaryOccupations": [
+    "Background Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "103491": {
+   "id": 103491,
+   "name": {
+    "full": "Kaiji Tang",
+    "native": null,
+    "alternative": [
+     "Kaiji Von Tang",
+     "唐凱吉"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/103491",
+   "favourites": 1029,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "103507": {
+   "id": 103507,
+   "name": {
+    "full": "Kazuo Nagai",
+    "native": "永井一男",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/103507",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Background Artist",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "104452": {
+   "id": 104452,
+   "name": {
+    "full": "Yuuko Sera",
+    "native": "世良悠子",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/104452",
+   "favourites": 5,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "105047": {
+   "id": 105047,
+   "name": {
+    "full": "Chris Niosi",
+    "native": null,
+    "alternative": [
+     "Tony A. Campbell",
+     "Kirbopher",
+     "Christopher Niosi"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/105047",
+   "favourites": 105,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "105138": {
+   "id": 105138,
+   "name": {
+    "full": "Eriko Kimura",
+    "native": "木村絵理子",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/105138",
+   "favourites": 57,
+   "primaryOccupations": [
+    "Audio Engineer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "105273": {
+   "id": 105273,
+   "name": {
+    "full": "Kenichirou Matsuda",
+    "native": "松田健一郎",
+    "alternative": [
+     "Rinta Hayakawa (早川凛太)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/105273",
+   "favourites": 63,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "105635": {
+   "id": 105635,
+   "name": {
+    "full": "Yoshimichi Kameda",
+    "native": "亀田祥倫",
+    "alternative": [
+     "Eri Itoshino (糸篠絵里)",
+     "Yuzujin Namiten (波典譲仁)",
+     "Sukiyo Sazan (砂山好世‚ 砂山ヶ好世)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/105635",
+   "favourites": 273,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "105881": {
+   "id": 105881,
+   "name": {
+    "full": "Lindsay Seidel",
+    "native": null,
+    "alternative": [
+     "Elizabeth Lewis"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/105881",
+   "favourites": 296,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "105989": {
+   "id": 105989,
+   "name": {
+    "full": "Nobunaga Shimazaki",
+    "native": "島﨑信長",
+    "alternative": [
+     "島崎信長"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/105989",
+   "favourites": 3534,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "106622": {
+   "id": 106622,
+   "name": {
+    "full": "Ayane Sakura",
+    "native": "佐倉綾音",
+    "alternative": [
+     "Ayaneru (あやねる)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/106622",
+   "favourites": 6294,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "106705": {
+   "id": 106705,
+   "name": {
+    "full": "Hajime Isayama",
+    "native": "諫山創",
+    "alternative": [
+     "Hadžime Isajama",
+     "이사야먀 하지메"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/106705",
+   "favourites": 6743,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "106761": {
+   "id": 106761,
+   "name": {
+    "full": "Tomomi Ozaki",
+    "native": "尾崎智美",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/106761",
+   "favourites": 2,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "106787": {
+   "id": 106787,
+   "name": {
+    "full": "Asami Seto",
+    "native": "瀬戸麻沙美",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/106787",
+   "favourites": 4237,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "106817": {
+   "id": 106817,
+   "name": {
+    "full": "Yoshitsugu Matsuoka",
+    "native": "松岡禎丞",
+    "alternative": [
+     "Tsugu-tsugu",
+     "마츠오카 요시츠구"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/106817",
+   "favourites": 9311,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "108235": {
+   "id": 108235,
+   "name": {
+    "full": "Alex Organ",
+    "native": null,
+    "alternative": [
+     "Alexander Moran"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/108235",
+   "favourites": 105,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "109131": {
+   "id": 109131,
+   "name": {
+    "full": "Kotori Koiwai",
+    "native": "小岩井ことり",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/109131",
+   "favourites": 326,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Musician"
+   ],
+   "languageV2": "Japanese"
+  },
+  "109213": {
+   "id": 109213,
+   "name": {
+    "full": "Matthew Mercer",
+    "native": "Matthew Christopher Miller",
+    "alternative": [
+     "Matt Miller",
+     "Masamune Miller",
+     "Matt Mercer"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/109213",
+   "favourites": 1649,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "109251": {
+   "id": 109251,
+   "name": {
+    "full": "You Taichi",
+    "native": "大地葉",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/109251",
+   "favourites": 139,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "109915": {
+   "id": 109915,
+   "name": {
+    "full": "Erika Yoshida",
+    "native": "吉田恵里香",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/109915",
+   "favourites": 25,
+   "primaryOccupations": [
+    "Scriptwriter",
+    "Writer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "110005": {
+   "id": 110005,
+   "name": {
+    "full": "Tomohisa Hashizume",
+    "native": "橋詰知久",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/110005",
+   "favourites": 21,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "110919": {
+   "id": 110919,
+   "name": {
+    "full": "Ayumu Murase",
+    "native": "村瀬歩",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/110919",
+   "favourites": 2716,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "111453": {
+   "id": 111453,
+   "name": {
+    "full": "Shiori Izawa",
+    "native": "井澤詩織",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/111453",
+   "favourites": 560,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "111635": {
+   "id": 111635,
+   "name": {
+    "full": "Natsuki Hanae",
+    "native": "花江夏樹",
+    "alternative": [
+     "Peroperonchino (ペロペロンチーノ)",
+     "Haruki Matsuda (松田春樹)",
+     "Hana-chan",
+     "하나에 나츠키"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/111635",
+   "favourites": 7725,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "111993": {
+   "id": 111993,
+   "name": {
+    "full": "ONE",
+    "native": null,
+    "alternative": [
+     "ワン"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/111993",
+   "favourites": 4351,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "112047": {
+   "id": 112047,
+   "name": {
+    "full": "Tatsuya Yoshihara",
+    "native": "吉原達矢",
+    "alternative": [
+     "?原達矢",
+     "吉原達也",
+     "Yoshio (よしお)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/112047",
+   "favourites": 442,
+   "primaryOccupations": [
+    "Director",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "112215": {
+   "id": 112215,
+   "name": {
+    "full": "Atsumi Tanezaki",
+    "native": "種﨑敦美",
+    "alternative": [
+     "種崎敦美",
+     "Hana Kiritani (桐谷華)",
+     "Matsuri Kurosaki (黒咲まつり)",
+     "Sawa Sawasawa (沢澤砂羽)",
+     "Aiko Tomato (とまとあいこ)",
+     "Shio Umemoto (梅本詩緒)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/112215",
+   "favourites": 3981,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "113371": {
+   "id": 113371,
+   "name": {
+    "full": "Yuzuru Tachikawa",
+    "native": "立川譲",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/113371",
+   "favourites": 344,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist",
+    "Scriptwriter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "113599": {
+   "id": 113599,
+   "name": {
+    "full": "Kyouji Asano",
+    "native": "浅野恭司",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/113599",
+   "favourites": 32,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "114123": {
+   "id": 114123,
+   "name": {
+    "full": "Ashly Burch",
+    "native": null,
+    "alternative": [
+     "Jackie Ross"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/114123",
+   "favourites": 69,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "115100": {
+   "id": 115100,
+   "name": {
+    "full": "Arisa Kiyoto",
+    "native": "清都ありさ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/115100",
+   "favourites": 12,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "115853": {
+   "id": 115853,
+   "name": {
+    "full": "Lucien Dodge",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/115853",
+   "favourites": 80,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "116333": {
+   "id": 116333,
+   "name": {
+    "full": "Chris Guerrero",
+    "native": null,
+    "alternative": [
+     "Christopher Guerrero",
+     "General Ivan"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/116333",
+   "favourites": 189,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "116481": {
+   "id": 116481,
+   "name": {
+    "full": "Erik Scott Kimerer",
+    "native": null,
+    "alternative": [
+     "Erik Scott",
+     "Sassy Assassin"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/116481",
+   "favourites": 113,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "117045": {
+   "id": 117045,
+   "name": {
+    "full": "Hiroyuki Tanaka",
+    "native": "田中洋之",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/117045",
+   "favourites": 12,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "118475": {
+   "id": 118475,
+   "name": {
+    "full": "Yoshino Aoyama",
+    "native": "青山吉能",
+    "alternative": [
+     "Yoppi (よっぴー)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/118475",
+   "favourites": 1103,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "118905": {
+   "id": 118905,
+   "name": {
+    "full": "Masashi Koizuka",
+    "native": "肥塚正史",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/118905",
+   "favourites": 38,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "118978": {
+   "id": 118978,
+   "name": {
+    "full": "Hisayo Usui",
+    "native": "薄井久代",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/118978",
+   "favourites": 7,
+   "primaryOccupations": [
+    "Background Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119119": {
+   "id": 119119,
+   "name": {
+    "full": "Tomohiro Suzuki",
+    "native": "鈴木智尋",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119119",
+   "favourites": 22,
+   "primaryOccupations": [
+    "Scriptwriter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119319": {
+   "id": 119319,
+   "name": {
+    "full": "Junya Enoki",
+    "native": "榎木淳弥",
+    "alternative": [
+     "Yatarou Matsutake (まつたけ弥太郎)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/119319",
+   "favourites": 2167,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119570": {
+   "id": 119570,
+   "name": {
+    "full": "Yasunao Moriyasu",
+    "native": "守安靖尚",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119570",
+   "favourites": 4,
+   "primaryOccupations": [
+    "Background Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119609": {
+   "id": 119609,
+   "name": {
+    "full": "Clifford Chapin",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119609",
+   "favourites": 547,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "119617": {
+   "id": 119617,
+   "name": {
+    "full": "Yuuma Uchida",
+    "native": "内田雄馬",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119617",
+   "favourites": 4434,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119619": {
+   "id": 119619,
+   "name": {
+    "full": "Sarah Wiedenheft",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119619",
+   "favourites": 320,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "119687": {
+   "id": 119687,
+   "name": {
+    "full": "Junichi Higashi",
+    "native": "東潤一",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119687",
+   "favourites": 23,
+   "primaryOccupations": [
+    "Background Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119697": {
+   "id": 119697,
+   "name": {
+    "full": "Mallorie Rodak",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119697",
+   "favourites": 237,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "119740": {
+   "id": 119740,
+   "name": {
+    "full": "Natsumi Fujiwara",
+    "native": "藤原夏海",
+    "alternative": [
+     "なっちゃん"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/119740",
+   "favourites": 240,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119798": {
+   "id": 119798,
+   "name": {
+    "full": "Setsuo Itou",
+    "native": "伊藤節生",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/119798",
+   "favourites": 138,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "119917": {
+   "id": 119917,
+   "name": {
+    "full": "Tatsuki Fujimoto",
+    "native": "藤本タツキ",
+    "alternative": [
+     "Nagato wa Ore (長門は俺)",
+     "Koharu Nagayama (ながやまこはる)",
+     "후지모토 타츠키"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/119917",
+   "favourites": 15018,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "120210": {
+   "id": 120210,
+   "name": {
+    "full": "Dallas Reid",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/120210",
+   "favourites": 172,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "120213": {
+   "id": 120213,
+   "name": {
+    "full": "Max Mittelman",
+    "native": null,
+    "alternative": [
+     "Jason Baker"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/120213",
+   "favourites": 528,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "120247": {
+   "id": 120247,
+   "name": {
+    "full": "Megan Shipman",
+    "native": null,
+    "alternative": [
+     "Kayla Hardwick"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/120247",
+   "favourites": 145,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "120248": {
+   "id": 120248,
+   "name": {
+    "full": "Robbie Daymond",
+    "native": null,
+    "alternative": [
+     "Robert Daymond Howard"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/120248",
+   "favourites": 698,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "120733": {
+   "id": 120733,
+   "name": {
+    "full": "Jill Harris",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/120733",
+   "favourites": 216,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "121967": {
+   "id": 121967,
+   "name": {
+    "full": "Keisuke Yanagi",
+    "native": "柳圭介",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/121967",
+   "favourites": 2,
+   "primaryOccupations": [
+    "Editor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "122202": {
+   "id": 122202,
+   "name": {
+    "full": "Kanehito Yamada",
+    "native": "山田鐘人",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/122202",
+   "favourites": 330,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "122660": {
+   "id": 122660,
+   "name": {
+    "full": "Akiko Takase",
+    "native": "高瀬亜貴子",
+    "alternative": [
+     "Takasemaru (高瀬丸)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/122660",
+   "favourites": 108,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "123074": {
+   "id": 123074,
+   "name": {
+    "full": "Seong-Hu Park",
+    "native": "박성후",
+    "alternative": [
+     "朴性厚",
+     "Sung-Hoo Park"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/123074",
+   "favourites": 307,
+   "primaryOccupations": [
+    "Director",
+    "Animator",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "124390": {
+   "id": 124390,
+   "name": {
+    "full": "Kana Ichinose",
+    "native": "市ノ瀬加那",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/124390",
+   "favourites": 1520,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "124923": {
+   "id": 124923,
+   "name": {
+    "full": "Tomori Kusunoki",
+    "native": "楠木ともり",
+    "alternative": [
+     "Tomoriru"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/124923",
+   "favourites": 2032,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "125415": {
+   "id": 125415,
+   "name": {
+    "full": "Gege Akutami",
+    "native": "芥見下々",
+    "alternative": [
+     "아쿠타미 게게"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/125415",
+   "favourites": 3154,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "126735": {
+   "id": 126735,
+   "name": {
+    "full": "Kazuaki Shimada",
+    "native": "嶋田和晃",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/126735",
+   "favourites": 17,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "126963": {
+   "id": 126963,
+   "name": {
+    "full": "Sayumi Suzushiro",
+    "native": "鈴代紗弓",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/126963",
+   "favourites": 1122,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "127542": {
+   "id": 127542,
+   "name": {
+    "full": "Maki Kawase",
+    "native": "河瀬茉希",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/127542",
+   "favourites": 360,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "127748": {
+   "id": 127748,
+   "name": {
+    "full": "Josh Bangle",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/127748",
+   "favourites": 5,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "127810": {
+   "id": 127810,
+   "name": {
+    "full": "Ben Phillips",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/127810",
+   "favourites": 55,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128618": {
+   "id": 128618,
+   "name": {
+    "full": "Amber Lee Connors",
+    "native": null,
+    "alternative": [
+     "Shudo Ranmaru"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/128618",
+   "favourites": 234,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128665": {
+   "id": 128665,
+   "name": {
+    "full": "Naomi Nakano",
+    "native": "中野尚美",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/128665",
+   "favourites": 28,
+   "primaryOccupations": [
+    "Painter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "128717": {
+   "id": 128717,
+   "name": {
+    "full": "Ray Chase",
+    "native": null,
+    "alternative": [
+     "Danny Boston",
+     "Ray Chaifetz"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/128717",
+   "favourites": 534,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128718": {
+   "id": 128718,
+   "name": {
+    "full": "Kyle McCarley",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/128718",
+   "favourites": 217,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128719": {
+   "id": 128719,
+   "name": {
+    "full": "Abby Trott",
+    "native": null,
+    "alternative": [
+     "Alicia Stratton",
+     "Alicia Stratten",
+     "애비 트롯"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/128719",
+   "favourites": 201,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128751": {
+   "id": 128751,
+   "name": {
+    "full": "Bryson Baugus",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/128751",
+   "favourites": 146,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "128754": {
+   "id": 128754,
+   "name": {
+    "full": "Katelyn Barr",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/128754",
+   "favourites": 75,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "129030": {
+   "id": 129030,
+   "name": {
+    "full": "Dani Chambers",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/129030",
+   "favourites": 129,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "131949": {
+   "id": 131949,
+   "name": {
+    "full": "Tooru Iwazawa",
+    "native": "岩澤亨",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/131949",
+   "favourites": 55,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "132093": {
+   "id": 132093,
+   "name": {
+    "full": "Yuu Matsuo",
+    "native": "松尾優",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/132093",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "132652": {
+   "id": 132652,
+   "name": {
+    "full": "Ayumi Yamada",
+    "native": "山田歩",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/132652",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "132768": {
+   "id": 132768,
+   "name": {
+    "full": "Ikumi Hasegawa",
+    "native": "長谷川育美",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/132768",
+   "favourites": 1594,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "132969": {
+   "id": 132969,
+   "name": {
+    "full": "Ran Kamezawa",
+    "native": "亀澤蘭",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/132969",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "132974": {
+   "id": 132974,
+   "name": {
+    "full": "Kiyoshi Hirose",
+    "native": "廣瀬清志",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/132974",
+   "favourites": 10,
+   "primaryOccupations": [
+    "Editor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "133370": {
+   "id": 133370,
+   "name": {
+    "full": "Kerorira",
+    "native": "けろりら",
+    "alternative": [
+     "Kiyoki Rikuta (陸田青享)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/133370",
+   "favourites": 203,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "133409": {
+   "id": 133409,
+   "name": {
+    "full": "Kazuto Izumita",
+    "native": "出水田和人",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/133409",
+   "favourites": 21,
+   "primaryOccupations": [
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "133507": {
+   "id": 133507,
+   "name": {
+    "full": "Chiaki Kobayashi",
+    "native": "小林千晃",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/133507",
+   "favourites": 1808,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "133512": {
+   "id": 133512,
+   "name": {
+    "full": "Ryuu Nakayama",
+    "native": "中山竜",
+    "alternative": [
+     "なかやま"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/133512",
+   "favourites": 227,
+   "primaryOccupations": [
+    "Animator",
+    "Director"
+   ],
+   "languageV2": "Japanese"
+  },
+  "133625": {
+   "id": 133625,
+   "name": {
+    "full": "Fairouz Ai",
+    "native": "ファイルーズあい",
+    "alternative": [
+     "Fairouz Ai Kadota (門田ファイルーズあい)",
+     "فيروز آي"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/133625",
+   "favourites": 3938,
+   "primaryOccupations": [
+    "Voice Actor",
+    "Vocalist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "134254": {
+   "id": 134254,
+   "name": {
+    "full": "Keiichirou Saitou",
+    "native": "斎藤圭一郎",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/134254",
+   "favourites": 1347,
+   "primaryOccupations": [
+    "Director",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "134799": {
+   "id": 134799,
+   "name": {
+    "full": "Kenji Takahashi",
+    "native": "高橋謙仁",
+    "alternative": [
+     "高橋謙次"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/134799",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "135988": {
+   "id": 135988,
+   "name": {
+    "full": "Satoshi Hashimoto",
+    "native": "橋本賢",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/135988",
+   "favourites": 40,
+   "primaryOccupations": [
+    "Painter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "136053": {
+   "id": 136053,
+   "name": {
+    "full": "Kazutaka Sugiyama",
+    "native": "杉山和隆",
+    "alternative": [
+     "totos"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/136053",
+   "favourites": 81,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "136214": {
+   "id": 136214,
+   "name": {
+    "full": "Takahiro Harada ",
+    "native": "原田孝宏",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/136214",
+   "favourites": 5,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "138011": {
+   "id": 138011,
+   "name": {
+    "full": "Major Attaway",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/138011",
+   "favourites": 11,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "138510": {
+   "id": 138510,
+   "name": {
+    "full": "Takashi Katagiri",
+    "native": "片桐崇",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/138510",
+   "favourites": 5,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "140343": {
+   "id": 140343,
+   "name": {
+    "full": "Reiko Nagasawa",
+    "native": "長澤礼子",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/140343",
+   "favourites": 35,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "142143": {
+   "id": 142143,
+   "name": {
+    "full": "Emi Lo",
+    "native": null,
+    "alternative": [
+     "Cheryl Li"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/142143",
+   "favourites": 289,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "142579": {
+   "id": 142579,
+   "name": {
+    "full": "Youhei Miyahara",
+    "native": "宮原洋平",
+    "alternative": [
+     "菅原洋平"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/142579",
+   "favourites": 6,
+   "primaryOccupations": [
+    "Composite Artist",
+    "CG Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "142936": {
+   "id": 142936,
+   "name": {
+    "full": "Yui Miura",
+    "native": "三浦唯",
+    "alternative": [
+     "Yui Umemoto (梅本唯)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/142936",
+   "favourites": 16,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "144218": {
+   "id": 144218,
+   "name": {
+    "full": "Aki Hamaji",
+    "native": "はまじあき",
+    "alternative": [
+     "Aki Hamazi"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/144218",
+   "favourites": 541,
+   "primaryOccupations": [
+    "Mangaka",
+    "Illustrator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "144358": {
+   "id": 144358,
+   "name": {
+    "full": "Natalie Van Sistine",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/144358",
+   "favourites": 68,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "147503": {
+   "id": 147503,
+   "name": {
+    "full": "Aya Yamamoto",
+    "native": "山本彩",
+    "alternative": [
+     "山本あや"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/147503",
+   "favourites": 2,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "148220": {
+   "id": 148220,
+   "name": {
+    "full": "Shion Wakayama",
+    "native": "若山詩音",
+    "alternative": [
+     "Shiozou (しおぞう)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/148220",
+   "favourites": 1744,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "148326": {
+   "id": 148326,
+   "name": {
+    "full": "Asuka Yokota",
+    "native": "横田明日香",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/148326",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Painter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "148736": {
+   "id": 148736,
+   "name": {
+    "full": "Ciarán Strange",
+    "native": null,
+    "alternative": [
+     "Ciaran Strange"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/148736",
+   "favourites": 62,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "148764": {
+   "id": 148764,
+   "name": {
+    "full": "Jordan Dash Cruz",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/148764",
+   "favourites": 59,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "149586": {
+   "id": 149586,
+   "name": {
+    "full": "Mai Teshima",
+    "native": "手島舞",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/149586",
+   "favourites": 4,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "152255": {
+   "id": 152255,
+   "name": {
+    "full": "Reagan Murdock",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/152255",
+   "favourites": 63,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "152393": {
+   "id": 152393,
+   "name": {
+    "full": "Suzie Yeung",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/152393",
+   "favourites": 269,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "153210": {
+   "id": 153210,
+   "name": {
+    "full": "Lisa Reimold",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/153210",
+   "favourites": 35,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "155873": {
+   "id": 155873,
+   "name": {
+    "full": "Atsuko Suenaga",
+    "native": "末永淳子",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/155873",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Producer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "155875": {
+   "id": 155875,
+   "name": {
+    "full": "Itsuka Tanaka",
+    "native": "田中いつか",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/155875",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Producer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "155880": {
+   "id": 155880,
+   "name": {
+    "full": "Shinya Miyoshi",
+    "native": "三好紳也",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/155880",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Producer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "156142": {
+   "id": 156142,
+   "name": {
+    "full": "Ryan Levy",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/156142",
+   "favourites": 84,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "157075": {
+   "id": 157075,
+   "name": {
+    "full": "Miki Kaneda",
+    "native": "兼田美希",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/157075",
+   "favourites": 3,
+   "primaryOccupations": [
+    "CG Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "157076": {
+   "id": 157076,
+   "name": {
+    "full": "Kentarou Kimura",
+    "native": "木村謙太郎",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/157076",
+   "favourites": 2,
+   "primaryOccupations": [
+    "CG Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "158510": {
+   "id": 158510,
+   "name": {
+    "full": "Shougo Sakata",
+    "native": "坂田将吾",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/158510",
+   "favourites": 267,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "158697": {
+   "id": 158697,
+   "name": {
+    "full": "Fuuga Yamashiro",
+    "native": "山代風我",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/158697",
+   "favourites": 50,
+   "primaryOccupations": [
+    "Director",
+    "Storyboard Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "166760": {
+   "id": 166760,
+   "name": {
+    "full": "Tsubasa Kanamori",
+    "native": "金森つばさ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/166760",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "169960": {
+   "id": 169960,
+   "name": {
+    "full": "Ayumi Nagaki",
+    "native": "永木歩実",
+    "alternative": [
+     "永木歩美"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/169960",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Animator",
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "170189": {
+   "id": 170189,
+   "name": {
+    "full": "Tsukasa Abe",
+    "native": "アベツカサ",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/170189",
+   "favourites": 169,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "170288": {
+   "id": 170288,
+   "name": {
+    "full": "Makiho Kondou",
+    "native": "近藤牧穂",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/170288",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Painter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "172647": {
+   "id": 172647,
+   "name": {
+    "full": "Yuusuke Tannawa",
+    "native": "淡輪雄介",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/172647",
+   "favourites": 12,
+   "primaryOccupations": [
+    "CG Artist",
+    "Producer",
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "173676": {
+   "id": 173676,
+   "name": {
+    "full": "Chikako Kamata",
+    "native": "鎌田千賀子",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/173676",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Painter"
+   ],
+   "languageV2": "Japanese"
+  },
+  "183735": {
+   "id": 183735,
+   "name": {
+    "full": "Bill Butts",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/183735",
+   "favourites": 17,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "183882": {
+   "id": 183882,
+   "name": {
+    "full": "Hanachika Toyama",
+    "native": "遠山花近",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/183882",
+   "favourites": 35,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "185558": {
+   "id": 185558,
+   "name": {
+    "full": "Norihito Sasaki",
+    "native": "佐々木宣人",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/185558",
+   "favourites": 7,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "187695": {
+   "id": 187695,
+   "name": {
+    "full": "Teppei Itou",
+    "native": "伊藤哲平",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/187695",
+   "favourites": 30,
+   "primaryOccupations": [
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "192612": {
+   "id": 192612,
+   "name": {
+    "full": "Yuusuke Yamamoto",
+    "native": "山本ゆうすけ",
+    "alternative": [
+     "山本裕介",
+     "nara (なら)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/192612",
+   "favourites": 52,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "194215": {
+   "id": 194215,
+   "name": {
+    "full": "Seiji Tanda",
+    "native": "反田誠二",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/194215",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Designer",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "195227": {
+   "id": 195227,
+   "name": {
+    "full": "Adam McArthur",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/195227",
+   "favourites": 162,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "195228": {
+   "id": 195228,
+   "name": {
+    "full": "Anne Yatco",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/195228",
+   "favourites": 77,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "197229": {
+   "id": 197229,
+   "name": {
+    "full": "Moe Sumitani",
+    "native": "住谷萌",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/197229",
+   "favourites": 0,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "197233": {
+   "id": 197233,
+   "name": {
+    "full": "Nari Takamura",
+    "native": "高村菜里",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/197233",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Producer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "197234": {
+   "id": 197234,
+   "name": {
+    "full": "Yasuo Shimura",
+    "native": "志村泰央",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/197234",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "199887": {
+   "id": 199887,
+   "name": {
+    "full": "taracod",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/199887",
+   "favourites": 4,
+   "primaryOccupations": [
+    "Artist",
+    "Mangaka",
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "200113": {
+   "id": 200113,
+   "name": {
+    "full": "Atsuki Tsujiguchi",
+    "native": "辻口昌輝",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/200113",
+   "favourites": 0,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "200132": {
+   "id": 200132,
+   "name": {
+    "full": "Kentarou Kitani",
+    "native": "木谷健太郎",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/200132",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Producer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "211545": {
+   "id": 211545,
+   "name": {
+    "full": "Jeong-Yeon Kim",
+    "native": "김정연",
+    "alternative": [
+     "金延連",
+     "金廷連"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/211545",
+   "favourites": 2,
+   "primaryOccupations": [
+    "Background Artist"
+   ],
+   "languageV2": "Korean"
+  },
+  "213951": {
+   "id": 213951,
+   "name": {
+    "full": "Saku Mizuno",
+    "native": "水野朔",
+    "alternative": [
+     "Sakupi (さくぴ)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/213951",
+   "favourites": 313,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "216878": {
+   "id": 216878,
+   "name": {
+    "full": "Yukinobu Tatsu",
+    "native": "龍幸伸",
+    "alternative": [
+     "Yukinobu Tatu",
+     "타츠 유키노부"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/216878",
+   "favourites": 866,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "216957": {
+   "id": 216957,
+   "name": {
+    "full": "Brent Mukai",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/216957",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "219063": {
+   "id": 219063,
+   "name": {
+    "full": "Amanda Haley",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/219063",
+   "favourites": 12,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "English"
+  },
+  "220710": {
+   "id": 220710,
+   "name": {
+    "full": "Felipe Monte",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/220710",
+   "favourites": 9,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Portuguese"
+  },
+  "222782": {
+   "id": 222782,
+   "name": {
+    "full": "Géraldine Oudin",
+    "native": null,
+    "alternative": [
+     "Geraldine Oudin"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/222782",
+   "favourites": 2,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "French"
+  },
+  "223785": {
+   "id": 223785,
+   "name": {
+    "full": "Annaliese Christman",
+    "native": null,
+    "alternative": [
+     "Ace"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/223785",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Letterer",
+    "Touch-up Artist"
+   ],
+   "languageV2": "English"
+  },
+  "224718": {
+   "id": 224718,
+   "name": {
+    "full": "Tomoyuki Uchikoga",
+    "native": "内古閑智之",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/224718",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "225507": {
+   "id": 225507,
+   "name": {
+    "full": "Kazunori Ooshima",
+    "native": "大嶋一範",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/225507",
+   "favourites": 1,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "225687": {
+   "id": 225687,
+   "name": {
+    "full": "Luciane Yasawa",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/225687",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Portuguese"
+  },
+  "227375": {
+   "id": 227375,
+   "name": {
+    "full": "Mirei Kumagai",
+    "native": "熊谷海麗",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/227375",
+   "favourites": 7,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "227906": {
+   "id": 227906,
+   "name": {
+    "full": "A.J. Beckles",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/227906",
+   "favourites": 116,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "English"
+  },
+  "230866": {
+   "id": 230866,
+   "name": {
+    "full": "Judit Moreno",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/230866",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Spanish"
+  },
+  "230879": {
+   "id": 230879,
+   "name": {
+    "full": "Emilio Ros Casas",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/230879",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Spanish"
+  },
+  "242324": {
+   "id": 242324,
+   "name": {
+    "full": "Selene Kanagawa",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/242324",
+   "favourites": 0,
+   "primaryOccupations": [],
+   "languageV2": "Portuguese"
+  },
+  "249262": {
+   "id": 249262,
+   "name": {
+    "full": "Moko-chan",
+    "native": "モコちゃん",
+    "alternative": [
+     "Moko (モコ)",
+     "Touma Kimura (木村とうま)"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/249262",
+   "favourites": 14,
+   "primaryOccupations": [
+    "Animator"
+   ],
+   "languageV2": "Japanese"
+  },
+  "251859": {
+   "id": 251859,
+   "name": {
+    "full": "Katsumasa Ogura",
+    "native": "小倉功雅",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/251859",
+   "favourites": 4,
+   "primaryOccupations": [
+    "Magazine Editor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "256023": {
+   "id": 256023,
+   "name": {
+    "full": "Sou Nishida",
+    "native": "西田荘",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/256023",
+   "favourites": 7,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "256027": {
+   "id": 256027,
+   "name": {
+    "full": "Jun Nagatsuki",
+    "native": "長月巡",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/256027",
+   "favourites": 13,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "257544": {
+   "id": 257544,
+   "name": {
+    "full": "Shihei Lin",
+    "native": "林士平",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/257544",
+   "favourites": 41,
+   "primaryOccupations": [
+    "Magazine Editor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "266712": {
+   "id": 266712,
+   "name": {
+    "full": "Misa",
+    "native": null,
+    "alternative": [
+     "Misa \"Japanese Ammo\""
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/266712",
+   "favourites": 9,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "English"
+  },
+  "270657": {
+   "id": 270657,
+   "name": {
+    "full": "Shunsuke Taniguchi",
+    "native": "谷口竣亮",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/270657",
+   "favourites": 3,
+   "primaryOccupations": [
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "275147": {
+   "id": 275147,
+   "name": {
+    "full": "Haruka Motoyama",
+    "native": "元山春花",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/275147",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Composite Artist"
+   ],
+   "languageV2": "Japanese"
+  },
+  "275256": {
+   "id": 275256,
+   "name": {
+    "full": "Hilal Öndoğan",
+    "native": null,
+    "alternative": [
+     "Hilal Ondogan"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/275256",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Turkish"
+  },
+  "280682": {
+   "id": 280682,
+   "name": {
+    "full": "Martyna Zdonek",
+    "native": null,
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/280682",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Translator"
+   ],
+   "languageV2": "Polish"
+  },
+  "284463": {
+   "id": 284463,
+   "name": {
+    "full": "Kikunosuke Toya",
+    "native": "戸谷菊之介",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/284463",
+   "favourites": 386,
+   "primaryOccupations": [
+    "Voice Actor"
+   ],
+   "languageV2": "Japanese"
+  },
+  "289095": {
+   "id": 289095,
+   "name": {
+    "full": "Takuya Sekoguchi",
+    "native": "瀬古口拓也",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/289095",
+   "favourites": 0,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "301278": {
+   "id": 301278,
+   "name": {
+    "full": "Yoshino Tsukasa",
+    "native": "芳野嗣",
+    "alternative": [
+     "Eris Shino (詩野エリス)",
+     "Eris Sino",
+     "よしのつかさ"
+    ]
+   },
+   "siteUrl": "https://anilist.co/staff/301278",
+   "favourites": 4,
+   "primaryOccupations": [
+    "Mangaka"
+   ],
+   "languageV2": "Japanese"
+  },
+  "301998": {
+   "id": 301998,
+   "name": {
+    "full": "Hironobu Yoshinaka",
+    "native": "芳仲宏暢",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/301998",
+   "favourites": 0,
+   "primaryOccupations": [],
+   "languageV2": "Japanese"
+  },
+  "315812": {
+   "id": 315812,
+   "name": {
+    "full": "Masato Ishizawa",
+    "native": "石沢将人",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/315812",
+   "favourites": 0,
+   "primaryOccupations": [
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  },
+  "347498": {
+   "id": 347498,
+   "name": {
+    "full": "Youhei Okashita",
+    "native": "岡下陽平",
+    "alternative": []
+   },
+   "siteUrl": "https://anilist.co/staff/347498",
+   "favourites": 1,
+   "primaryOccupations": [
+    "Designer"
+   ],
+   "languageV2": "Japanese"
+  }
+ }
+}

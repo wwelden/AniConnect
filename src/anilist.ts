@@ -185,7 +185,7 @@ export interface BrowseFilters {
   genres?: string[];
   formats?: string[];
   status?: string;
-  sort: "SEARCH_MATCH" | "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC";
+  sort: "SEARCH_MATCH" | "POPULARITY_DESC" | "SCORE_DESC" | "START_DATE_DESC" | "TRENDING_DESC";
   /** As for searchAnime: false hides adult (18+) titles, true returns only them, unset returns both. */
   isAdult?: boolean;
   /** Tags the show must all have, at `minimumTagRank` or above. */
@@ -207,7 +207,13 @@ export interface BrowseFilters {
 export interface TagName {
   name: string;
   isAdult: boolean | null;
+  /** "Theme-Fantasy", "Cast-Main Cast", "Technical", ... */
+  category?: string | null;
+  isGeneralSpoiler?: boolean | null;
 }
+
+/** A tag on one of the user's shows (see AniListClient.myTags): only what a taste is worked out from. */
+export type TagRank = Pick<MediaTag, "name" | "rank">;
 
 /** One episode on AniList's airing schedule. */
 export interface Airing {
@@ -238,6 +244,85 @@ export interface ListActivity {
   media: { id: number; title: MediaTitle; isAdult?: boolean | null; format?: string | null } | null;
 }
 
+/** The languages AniList lists voice actors in. */
+export const VOICE_LANGUAGES = [
+  "JAPANESE", "ENGLISH", "KOREAN", "ITALIAN", "SPANISH", "PORTUGUESE", "FRENCH", "GERMAN", "HEBREW", "HUNGARIAN",
+] as const;
+export type VoiceLanguage = (typeof VOICE_LANGUAGES)[number];
+
+export interface PersonName {
+  id: number;
+  name: { full: string | null; native?: string | null; alternative?: (string | null)[] | null };
+}
+
+/** A character in a show, and who voices them. */
+export interface CastEdge {
+  /** MAIN, SUPPORTING or BACKGROUND. */
+  role: string | null;
+  node: PersonName;
+  voiceActors: PersonName[];
+}
+
+/** A title someone (or something) is credited in. */
+export interface Credit {
+  media: Media | null;
+  /** The characters they voice in it, or their jobs on it. */
+  as: (string | null)[];
+}
+
+/** Someone's titles: a page of all of them, and (up to 25 of) the ones on the user's list. */
+export interface Credits {
+  all: Credit[];
+  mine: Credit[];
+  hasNextPage: boolean;
+}
+
+interface Profile {
+  id: number;
+  siteUrl: string | null;
+  favourites: number | null;
+}
+
+export interface PersonDetail extends Profile, PersonName {
+  primaryOccupations: string[] | null;
+  description: string | null;
+  roles: Credits;
+  work: Credits;
+}
+
+export interface CharacterDetail extends Profile, PersonName {
+  description: string | null;
+  /** In the language asked for, from the titles returned. */
+  voiceActors: PersonName[];
+  appearances: Credits;
+}
+
+export interface StudioDetail extends Profile {
+  name: string;
+  isAnimationStudio: boolean;
+  titles: Credits;
+}
+
+export interface Review {
+  summary: string | null;
+  score: number | null;
+  /** Upvotes, of `ratingAmount` votes. */
+  rating: number | null;
+  ratingAmount: number | null;
+  siteUrl: string | null;
+}
+
+/** A name to search for (AniList's best 5), or an ID. */
+export type NameOrId = { search: string } | { id: number };
+
+/** Which of someone's titles to read. */
+export interface CreditPage {
+  sort: string;
+  perPage: number;
+  page: number;
+  language: VoiceLanguage;
+}
+
 export interface Viewer {
   id: number;
   name: string;
@@ -248,6 +333,8 @@ export interface Viewer {
   timeZone: string | null;
   /** The account's 18+ content setting. When off, AniList-wide search leaves adult titles out. */
   displayAdultContent: boolean;
+  /** The names of the user's custom lists, in their order. */
+  customLists: Record<MediaType, string[]>;
 }
 
 export class AniListError extends Error {
@@ -257,7 +344,27 @@ export class AniListError extends Error {
   }
 }
 
+/** Refused for AniList's rate limit: nothing was sent, or AniList turned it away unrun. */
+export class RateLimitError extends AniListError {
+  constructor(
+    message: string,
+    /** How long until there is room again. */
+    readonly waitMs: number,
+  ) {
+    super(message);
+  }
+}
+
 export type ListItem = ListEntry & { media: Media };
+
+/** Another user's entry, as far as a comparison needs it. */
+export interface ComparedEntry {
+  mediaId: number;
+  status: ListStatus;
+  /** Out of 10; 0 means unrated. */
+  score: number;
+  media: Pick<Media, "id" | "type" | "title" | "format" | "seasonYear" | "startDate" | "averageScore" | "isAdult"> | null;
+}
 
 /** A show's place among the user's AniList favorites (AniList's `isFavourite`, `isFavouriteBlocked`). */
 export interface FavoriteState {
@@ -332,9 +439,20 @@ function maybeSaved(err: AniListError): AniListError {
 }
 
 /**
+ * What AniList charges a request against the limit: one for each search, page or lookup in it,
+ * not one per HTTP request (measured live 2026-12-21). Three aliased searches cost three, in
+ * separate `Page`s or in one; what's nested under a single show (its relations, characters,
+ * recommendations) costs nothing more. Requests that ask for one thing cost 1.
+ */
+export interface RequestOptions {
+  cost?: number;
+}
+
+/**
  * Keeps the AniList clients that share it under AniList's limit: each request books the next
- * free slot in a sliding window, in the order requests arrive (so one user's burst waits its
- * turn behind requests already made, rather than jumping ahead), and waits for it. While
+ * free slot (or `cost` of them, see RequestOptions) in a sliding window, in the order requests
+ * arrive (so one user's burst waits its turn behind requests already made, rather than jumping
+ * ahead), and waits for it. While
  * another user has a request in the window, one user holds at most half of it, so a burst
  * (an import) can't take a whole minute from someone else; a user alone has all of it. A 429
  * seen by any client pauses them all. It has no clock of its own: callers pass theirs, so
@@ -353,35 +471,39 @@ export class RateLimiter {
   constructor(public limit = RATE_LIMIT) {}
 
   /**
-   * Books the first slot at or after `now` for `owner` (a user; requests without one count as
-   * one user), unless it is after `deadline`. Returns the slot's time, or how long to wait
-   * (nothing booked).
+   * Books the first `cost` slots together at or after `now` for `owner` (a user; requests
+   * without one count as one user), unless that is after `deadline`. Returns the slots' time,
+   * or how long to wait (nothing booked).
    */
-  book(now: number, deadline = now + RATE_LIMIT_WAIT_MS, owner?: string): { at: number } | { waitMs: number } {
+  book(now: number, deadline = now + RATE_LIMIT_WAIT_MS, owner?: string, cost = 1): { at: number } | { waitMs: number } {
     while (this.sent.length && this.sent[0]!.at <= now - RATE_WINDOW_MS) this.sent.shift();
-    let at = Math.max(now, this.pausedUntil, this.fairTurn(owner));
+    let at = Math.max(now, this.pausedUntil, this.fairTurn(owner, cost));
     // No minute may hold more than the limit. A capped user's slots are booked ahead of others',
-    // so the latest `limit` slots aren't always the ones to check: check every run of them.
-    for (let i = 0; i + this.limit <= this.sent.length; i++) {
+    // so the latest slots aren't always the ones to check: check every run that leaves no room.
+    // A request over the whole limit still goes, once the window is empty.
+    const full = Math.max(1, this.limit - cost + 1);
+    for (let i = 0; i + full <= this.sent.length; i++) {
       const first = this.sent[i]!.at;
-      const last = this.sent[i + this.limit - 1]!.at;
+      const last = this.sent[i + full - 1]!.at;
       if (last - first < RATE_WINDOW_MS && at > last - RATE_WINDOW_MS && at < first + RATE_WINDOW_MS) at = first + RATE_WINDOW_MS;
     }
     // A request that needn't wait goes, however late its tool call is.
     if (at > now && at > deadline) return { waitMs: at - now };
-    if (Number.isFinite(this.limit)) this.insert(at, owner);
+    if (Number.isFinite(this.limit)) this.insert(at, owner, cost);
     return { at };
   }
 
   /**
-   * The earliest `owner` may book while another user has a slot in the window and `owner` holds
-   * half of it or more: when its oldest slot over half leaves the window.
+   * The earliest `owner` may book `cost` more while another user has a slot in the window and
+   * that would give `owner` over half of it: when enough of its oldest slots leave the window.
    */
-  private fairTurn(owner: string | undefined): number {
+  private fairTurn(owner: string | undefined, cost: number): number {
     const share = Math.ceil(this.limit / 2);
     const mine = this.sent.filter((s) => s.owner === owner).map((s) => s.at);
-    if (mine.length < share || mine.length === this.sent.length) return Number.NEGATIVE_INFINITY;
-    return mine[mine.length - share]! + RATE_WINDOW_MS;
+    // A request over half the window by itself waits for all of its owner's slots to leave.
+    const over = Math.min(mine.length, mine.length + cost - share);
+    if (over <= 0 || mine.length === this.sent.length) return Number.NEGATIVE_INFINITY;
+    return mine[over - 1]! + RATE_WINDOW_MS;
   }
 
   /** The limit, what is booked in the minute up to `now`, and how long a 429 still pauses requests. */
@@ -403,11 +525,13 @@ export class RateLimiter {
    * (it gave up, or AniList refused it with a 429 and so didn't run it): so the window counts
    * requests when they are really sent.
    */
-  move(from: number, to: number | null, owner?: string): void {
+  move(from: number, to: number | null, owner?: string, cost = 1): void {
     if (!Number.isFinite(this.limit)) return;
-    const i = this.sent.findIndex((s) => s.at === from && s.owner === owner);
-    if (i >= 0) this.sent.splice(i, 1);
-    if (to !== null) this.insert(to, owner);
+    for (let n = 0; n < cost; n++) {
+      const i = this.sent.findIndex((s) => s.at === from && s.owner === owner);
+      if (i >= 0) this.sent.splice(i, 1);
+    }
+    if (to !== null) this.insert(to, owner, cost);
   }
 
   /** AniList answered 429: nothing is sent until `until`. */
@@ -426,10 +550,10 @@ export class RateLimiter {
     if (Number.isFinite(this.limit) && Number.isInteger(limit) && limit > 0) this.limit = limit;
   }
 
-  private insert(at: number, owner: string | undefined): void {
+  private insert(at: number, owner: string | undefined, cost: number): void {
     let i = this.sent.length;
     while (i > 0 && this.sent[i - 1]!.at > at) i--;
-    this.sent.splice(i, 0, { at, owner });
+    this.sent.splice(i, 0, ...Array.from({ length: cost }, () => ({ at, owner })));
   }
 }
 
@@ -438,6 +562,9 @@ export const ANILIST_LIMITER = new RateLimiter();
 
 /** How long AniList's tag list is trusted: it changes a few times a year. */
 const TAG_TTL_MS = 24 * 60 * 60_000;
+const TAG_COLLECTION = "MediaTagCollection { name isAdult category isGeneralSpoiler }";
+/** How long the tags of the shows on the user's list are kept: they hardly change, and a new show reads them again. */
+const MY_TAGS_TTL_MS = 10 * 60_000;
 
 /** AniList's tag list (430 tags), shared by every user of the process: it's public. */
 let tagCollection: { at: number; tags: TagName[] } | null = null;
@@ -447,7 +574,7 @@ export function forgetTagCollection(): void {
   tagCollection = null;
 }
 
-/** Schedule pages of 50 read for an airing range: three in one request, then one more. */
+/** The most schedule pages of 50 read for an airing range (see airingBetween). */
 export const AIRING_PAGES = 4;
 
 /**
@@ -539,6 +666,53 @@ const ENTRY_FIELDS = `
   customLists(asArray: true)
 `;
 
+/** What a list of someone's titles needs of each: enough to describe it with the user's entry. */
+const CREDIT_MEDIA = `${MEDIA_FIELDS} isAdult mediaListEntry { ${ENTRY_FIELDS} }`;
+
+/** A list as AniList's schema lets it come: missing, or with missing items. */
+type Holey<T> = (T | null | undefined)[] | null | undefined;
+type RawName = Omit<PersonName, "name"> & { name: PersonName["name"] | null };
+type Paged = { pageInfo?: { hasNextPage: boolean | null } | null };
+
+/** Private, or AniList didn't say: not to be treated as one other people can see. */
+export const maybePrivate = (e: { private?: boolean | null }): boolean => e.private === null || Boolean(e.private);
+
+/** The items that are there. */
+const present = <T>(items: Holey<T>): T[] => (items ?? []).filter((x): x is T => x != null);
+/** Someone whose name AniList leaves out is still listed, by ID. */
+const withName = <T extends RawName>(p: T): T & PersonName => ({ ...p, name: p.name ?? { full: null } });
+/** The edges that lead to someone. */
+const peopleEdges = <E extends { node: RawName | null }>(edges: Holey<E>) =>
+  present(edges).flatMap((e) => (e.node ? [{ ...e, node: withName(e.node) }] : []));
+
+type CreditEdge = {
+  node: Media | null;
+  staffRole?: string | null;
+  characterRole?: string | null;
+  characters?: Holey<{ name: { full: string | null } | null }>;
+  voiceActors?: Holey<RawName>;
+};
+type CreditConnection = (Paged & { edges: Holey<CreditEdge> }) | null;
+
+/**
+ * One kind of someone's titles, twice: a page of all of them, and the same page of the ones on the user's list.
+ * Both hang off the person, so AniList charges nothing for them (see RequestOptions).
+ */
+function creditFields(name: string, field: string, args: string, edge: string): string {
+  return `${name}: ${field}(sort: $sort, page: $page, perPage: $perPage${args}) { pageInfo { hasNextPage } edges { ${edge} node { ${CREDIT_MEDIA} } } }
+    ${name}Mine: ${field}(sort: $sort, onList: true, page: $page, perPage: 25${args}) { pageInfo { hasNextPage } edges { ${edge} node { ${CREDIT_MEDIA} } } }`;
+}
+
+function readCredits(source: Record<string, unknown>, name: string, as: (e: CreditEdge) => (string | null)[]): Credits {
+  const all = source[name] as CreditConnection;
+  const mine = source[`${name}Mine`] as CreditConnection;
+  const read = (c: CreditConnection) => present(c?.edges).map((e) => ({ media: e.node, as: as(e) }));
+  return { all: read(all), mine: read(mine), hasNextPage: Boolean(all?.pageInfo?.hasNextPage || mine?.pageInfo?.hasNextPage) };
+}
+
+const NAME_FIELDS = "id name { full native alternative }";
+const CREDIT_PARAMS = "$search: String, $id: Int, $sort: [MediaSort], $page: Int, $perPage: Int";
+
 /** How long account settings (such as the 18+ content setting) are trusted before being read again. */
 const VIEWER_TTL_MS = 5 * 60_000;
 
@@ -558,6 +732,8 @@ export class UserCache {
   viewerAt = 0;
   /** Each of the user's lists (anime, manga) keyed by media ID, shared by calls that start while it loads. */
   lists: Partial<Record<MediaType, CachedList>> = {};
+  /** The tags of the shows on each list, when something asked for them (see `myTags`). */
+  tags: Partial<Record<MediaType, { fetchedAt: number; shows: Promise<Map<number, TagRank[]>> }>> = {};
   /** Writes in flight, by media ID (null: any); each is flagged if another write to it overlapped. */
   readonly writes = new Set<{ mediaId: number | null; overlapped: boolean }>();
   /**
@@ -624,14 +800,14 @@ export class AniListClient {
 
   private readonly pendingReads = new Map<string, Promise<unknown>>();
 
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  async request<T>(query: string, variables: Record<string, unknown> = {}, options: RequestOptions = {}): Promise<T> {
     // Hosted conversations sharing a sign-in often request the same data simultaneously.
     // Never share across credentials, across a write boundary, or beyond the in-flight request.
-    if (!this.owner) return this.send<T>(query, variables);
+    if (!this.owner) return this.send<T>(query, variables, options.cost);
     if (isWrite(query)) {
       this.cache.revision++;
       try {
-        return await this.send<T>(query, variables);
+        return await this.send<T>(query, variables, options.cost);
       } finally {
         this.cache.revision++;
       }
@@ -639,7 +815,7 @@ export class AniListClient {
     const key = JSON.stringify([this.cache.revision, query, variables]);
     const active = this.pendingReads.get(key);
     if (active) return active as Promise<T>;
-    const request = this.send<T>(query, variables);
+    const request = this.send<T>(query, variables, options.cost);
     this.pendingReads.set(key, request);
     try {
       return await request;
@@ -648,11 +824,11 @@ export class AniListClient {
     }
   }
 
-  private async send<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  private async send<T>(query: string, variables: Record<string, unknown>, cost = 1): Promise<T> {
     let rateLimited = 0;
     let failed = 0;
     for (;;) {
-      const sentAt = await this.waitForSlot();
+      const sentAt = await this.waitForSlot(cost);
       const result = await this.attempt<T>(query, variables);
       if ("data" in result) return result.data;
       if ("failed" in result) {
@@ -663,7 +839,7 @@ export class AniListClient {
       }
       // A rate-limited request wasn't run: it gives its slot back, and even a write is safe to
       // send again, after the pause that every client sharing the limiter now waits out.
-      this.limiter.move(sentAt, null, this.owner);
+      this.limiter.move(sentAt, null, this.owner, cost);
       const now = this.now();
       this.limiter.pause(now + result.retryAfterMs);
       if (rateLimited++ >= RATE_LIMIT_RETRIES) throw this.rateLimitError(this.limiter.resumesAt(now) - now);
@@ -674,31 +850,32 @@ export class AniListClient {
    * Waits for this request's turn under the rate limit and returns when that was, or fails if
    * it's too far off: more than RATE_LIMIT_WAIT_MS, or past the tool call's deadline.
    */
-  private async waitForSlot(): Promise<number> {
+  private async waitForSlot(cost: number): Promise<number> {
     const start = this.now();
     const deadline = Math.min(start + RATE_LIMIT_WAIT_MS, callDeadline.getStore() ?? Number.POSITIVE_INFINITY);
-    const slot = this.limiter.book(start, deadline, this.owner);
+    const slot = this.limiter.book(start, deadline, this.owner, cost);
     if ("waitMs" in slot) throw this.rateLimitError(slot.waitMs);
     // A 429 seen by another client while this one waits pauses it too; `at` is when it last
     // woke (a fake clock may not have moved).
     let at = start;
     for (let until = slot.at; until > at; until = this.limiter.resumesAt(at)) {
       if (until > deadline) {
-        this.limiter.move(slot.at, null, this.owner);
+        this.limiter.move(slot.at, null, this.owner, cost);
         throw this.rateLimitError(until - at);
       }
       await this.sleep(until - at);
       at = Math.max(this.now(), until);
     }
-    if (at !== slot.at) this.limiter.move(slot.at, at, this.owner);
+    if (at !== slot.at) this.limiter.move(slot.at, at, this.owner, cost);
     return at;
   }
 
-  private rateLimitError(waitMs: number): AniListError {
+  private rateLimitError(waitMs: number): RateLimitError {
     this.limiter.refused++;
     const limit = Number.isFinite(this.limiter.limit) ? this.limiter.limit : RATE_LIMIT;
-    return new AniListError(
+    return new RateLimitError(
       `AniList rate limit hit (${limit} requests a minute). Try again in ${Math.ceil(waitMs / 1000)} seconds.`,
+      waitMs,
     );
   }
 
@@ -810,10 +987,14 @@ export class AniListClient {
       Viewer: {
         id: number;
         name: string;
-        mediaListOptions: { scoreFormat: ScoreFormat };
+        mediaListOptions: {
+          scoreFormat: ScoreFormat;
+          animeList: { customLists: string[] | null } | null;
+          mangaList: { customLists: string[] | null } | null;
+        };
         options: { titleLanguage: TitleLanguage | null; timezone: string | null; displayAdultContent: boolean | null } | null;
       };
-    }>(`query { Viewer { id name mediaListOptions { scoreFormat } options { titleLanguage timezone displayAdultContent } } }`).then(
+    }>(`query { Viewer { id name mediaListOptions { scoreFormat animeList { customLists } mangaList { customLists } } options { titleLanguage timezone displayAdultContent } } }`).then(
       (data) => ({
         id: data.Viewer.id,
         name: data.Viewer.name,
@@ -822,6 +1003,10 @@ export class AniListClient {
         titleLanguage: data.Viewer.options?.titleLanguage ?? "ROMAJI",
         timeZone: parseTimeZone(data.Viewer.options?.timezone),
         displayAdultContent: data.Viewer.options?.displayAdultContent ?? false,
+        customLists: {
+          ANIME: data.Viewer.mediaListOptions.animeList?.customLists ?? [],
+          MANGA: data.Viewer.mediaListOptions.mangaList?.customLists ?? [],
+        },
       }));
   }
 
@@ -846,9 +1031,9 @@ export class AniListClient {
 
   /**
    * Several title searches in one request, as aliased Page queries (searchBatch per request),
-   * so resolving a batch of names costs one request instead of one each against AniList's
-   * rate limit. Results are in the order of `searches`, each as searchAnime would return it.
-   * `type` searches the manga instead.
+   * so resolving a batch of names takes one round trip instead of one each. AniList's rate
+   * limit still counts every search. Results are in the order of `searches`, each as searchAnime
+   * would return it. `type` searches the manga instead.
    */
   async searchMany(
     searches: string[],
@@ -877,6 +1062,7 @@ export class AniListClient {
       const data = await this.request<Record<string, { media: Media[] }>>(
         `query (${params}, $perPage: Int, $isAdult: Boolean, $type: MediaType) {\n${pages}\n}`,
         { ...Object.fromEntries(chunk.map((search, j) => [`search${j}`, search])), perPage, isAdult, type },
+        { cost: chunk.length },
       );
       results.push(...chunk.map((_, j) => data[`s${j}`]!.media));
     }
@@ -886,14 +1072,15 @@ export class AniListClient {
   /**
    * Searches and filters AniList in one request. Each result carries its prequels and the
    * user's status on them, so "continues a show you completed" costs no extra request.
-   * With `fetchTags`, AniList's tag list comes back in the same request (and is cached, see
-   * cachedTags), so tags can be checked without a request of their own.
+   * With `tagList`, AniList's tag list comes back in the same request (and is cached, see
+   * cachedTags), so tags can be checked without a request of their own. With `tags`, each
+   * result carries its own.
    */
   async browseAnime(
     filters: BrowseFilters,
     perPage: number,
     page = 1,
-    fetchTags = false,
+    { tagList = false, tags = false }: { tagList?: boolean; tags?: boolean } = {},
   ): Promise<{ media: Media[]; hasNextPage: boolean; tags?: TagName[] }> {
     const data = await this.request<{ Page: { pageInfo: { hasNextPage: boolean | null }; media: Media[] }; MediaTagCollection?: TagName[] }>(
       `query (
@@ -902,7 +1089,7 @@ export class AniListClient {
         $tags: [String], $minimumTagRank: Int, $excludeGenres: [String], $excludeTags: [String], $onList: Boolean,
         $startAfter: FuzzyDateInt, $startBefore: FuzzyDateInt, $episodesBelow: Int, $chaptersBelow: Int, $type: MediaType
       ) {
-        ${fetchTags ? "MediaTagCollection { name isAdult }" : ""}
+        ${tagList ? TAG_COLLECTION : ""}
         Page(perPage: $perPage, page: $page) {
           pageInfo { hasNextPage }
           media(
@@ -913,6 +1100,7 @@ export class AniListClient {
           ) {
             ${MEDIA_FIELDS}
             genres isAdult
+            ${tags ? "tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }" : ""}
             mediaListEntry { ${ENTRY_FIELDS} }
             relations {
               edges {
@@ -924,6 +1112,7 @@ export class AniListClient {
         }
       }`,
       { type: "ANIME", ...filters, sort: [filters.sort], perPage, page },
+      { cost: tagList ? 2 : 1 },
     );
     if (data.MediaTagCollection) tagCollection = { at: this.now(), tags: data.MediaTagCollection };
     return {
@@ -933,15 +1122,82 @@ export class AniListClient {
     };
   }
 
-  /** AniList's tag list if it was fetched in the last day, else undefined (fetch it with browseAnime). */
+  /** AniList's tag list if it was fetched in the last day, else undefined (fetch it with browseAnime, or tagList). */
   cachedTags(): TagName[] | undefined {
     return tagCollection && this.now() - tagCollection.at < TAG_TTL_MS ? tagCollection.tags : undefined;
   }
 
+  /** AniList's tag list, fetched on its own if it isn't cached. */
+  async tagList(): Promise<TagName[]> {
+    const cached = this.cachedTags();
+    if (cached) return cached;
+    const { MediaTagCollection: tags } = await this.request<{ MediaTagCollection: TagName[] }>(`query { ${TAG_COLLECTION} }`);
+    tagCollection = { at: this.now(), tags };
+    return tags;
+  }
+
+  /**
+   * The tags of every show on one of the user's lists, by media ID: apart from the list, as they
+   * would triple its size and only a taste needs them. Kept for a while, and read again when a
+   * show on the list has none here.
+   */
+  async myTags(type: MediaType): Promise<Map<number, TagRank[]>> {
+    const [viewer, list] = await Promise.all([this.getViewer(), this.getMyList(undefined, type)]);
+    const kept = this.cache.tags[type];
+    if (kept && this.now() - kept.fetchedAt < MY_TAGS_TTL_MS) {
+      const shows = await kept.shows.catch(() => undefined);
+      if (shows && list.every((e) => shows.has(e.media.id))) return shows;
+    }
+    const shows = this.request<{ MediaListCollection: { lists: { entries: { mediaId: number; media: { tags: TagRank[] | null } | null }[] }[] } }>(
+      `query ($userId: Int, $type: MediaType) {
+        MediaListCollection(userId: $userId, type: $type) { lists { entries { mediaId media { tags { name rank } } } } }
+      }`,
+      { userId: viewer.id, type },
+    ).then((data) => new Map(data.MediaListCollection.lists.flatMap((l) => l.entries).map((e) => [e.mediaId, e.media?.tags ?? []])));
+    const fresh = { fetchedAt: this.now(), shows };
+    this.cache.tags[type] = fresh;
+    shows.catch(() => {
+      if (this.cache.tags[type] === fresh) delete this.cache.tags[type];
+    });
+    return shows;
+  }
+
+  /**
+   * What AniList users recommend after each of several shows, by the show's ID, most voted
+   * first: one request, whatever the number of shows (up to 50).
+   */
+  async recommendedAfter(ids: number[], type: MediaType): Promise<Map<number, Recommendation[]>> {
+    const data = await this.request<{ Page: { media: { id: number; recommendations: { nodes: Recommendation[] } }[] } }>(
+      `query ($ids: [Int], $type: MediaType) {
+        Page(perPage: 50) {
+          media(id_in: $ids, type: $type) {
+            id
+            recommendations(sort: [RATING_DESC], perPage: 12) {
+              nodes {
+                rating
+                mediaRecommendation {
+                  ${MEDIA_FIELDS}
+                  isAdult
+                  genres
+                  tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }
+                  mediaListEntry { status }
+                  relations { edges { relationType node { id type } } }
+                }
+              }
+            }
+          }
+        }
+      }`,
+      { ids, type },
+    );
+    return new Map(data.Page.media.map((m) => [m.id, present(m.recommendations?.nodes)]));
+  }
+
   /**
    * Episodes airing from `from` (inclusive) to `to` (exclusive), Unix seconds, in air-time
-   * order. Reads up to AIRING_PAGES pages of 50: three as aliases in one request, then the
-   * fourth if the third had more. `pageInfo.total` isn't used: AniList answers 5000 for any range.
+   * order. Reads up to AIRING_PAGES pages of 50, each counted by the rate limit: for a day the
+   * first alone, then the rest if there are more; for longer (a week has about 130 episodes)
+   * three at once. `pageInfo.total` isn't used: AniList answers 5000 for any range.
    */
   async airingBetween(from: number, to: number): Promise<{ airings: Airing[]; truncated: boolean }> {
     const fields = `pageInfo { hasNextPage }
@@ -956,11 +1212,15 @@ export class AniListClient {
       const data = await this.request<Record<string, SchedulePage>>(
         `query ($after: Int, $before: Int) {\n${query}\n}`,
         { after: from - 1, before: to },
+        { cost: pages.length },
       );
       return pages.map((p) => data[`p${p}`]!);
     };
-    const pages = await read([1, 2, 3]);
-    if (pages.at(-1)!.pageInfo.hasNextPage && AIRING_PAGES > 3) pages.push(...(await read([4])));
+    const pages = await read(to - from <= 2 * 86_400 ? [1] : [1, 2, 3]);
+    if (pages.at(-1)!.pageInfo.hasNextPage) {
+      const rest = Array.from({ length: AIRING_PAGES - pages.length }, (_, i) => pages.length + i + 1);
+      pages.push(...(await read(rest)));
+    }
     // A page that says there's no next one ends the range, whatever the later aliases hold.
     const end = pages.findIndex((p) => !p.pageInfo.hasNextPage);
     const used = end === -1 ? pages : pages.slice(0, end + 1);
@@ -1007,8 +1267,150 @@ export class AniListClient {
       relatedIds: data.Media.relations.edges
         .filter((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER")
         .map((e) => e.node.id),
-      recommendations: data.Media.recommendations.nodes,
+      recommendations: present(data.Media.recommendations?.nodes),
     };
+  }
+
+  /** A show's characters, main ones first, with who voices each in one language. */
+  async castOf(mediaId: number, language: VoiceLanguage, perPage: number, page: number): Promise<{ edges: CastEdge[]; hasNextPage: boolean }> {
+    const { Media: m } = await this.request<{ Media: { characters: (Paged & { edges: Holey<{ role: string | null; node: RawName | null; voiceActors: Holey<RawName> }> }) | null } }>(
+      `query ($id: Int, $language: StaffLanguage, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          characters(sort: [ROLE, RELEVANCE], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            edges { role node { id name { full native } } voiceActors(language: $language) { id name { full native } } }
+          }
+        }
+      }`,
+      { id: mediaId, language, page, perPage },
+    );
+    const edges = peopleEdges(m.characters?.edges).map((e) => ({ ...e, voiceActors: present(e.voiceActors).map(withName) }));
+    return { edges, hasNextPage: Boolean(m.characters?.pageInfo?.hasNextPage) };
+  }
+
+  /** A show's staff, most relevant first, and its studios (the animators and the producers). */
+  async staffOf(mediaId: number, perPage: number, page: number) {
+    const { Media: m } = await this.request<{
+      Media: {
+        staff: (Paged & { edges: Holey<{ role: string | null; node: RawName | null }> }) | null;
+        studios: { edges: Holey<{ isMain: boolean; node: { id: number; name: string } | null }> } | null;
+      };
+    }>(
+      `query ($id: Int, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          staff(sort: [RELEVANCE], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            edges { role node { id name { full native } } }
+          }
+          studios { edges { isMain node { id name } } }
+        }
+      }`,
+      { id: mediaId, page, perPage },
+    );
+    const studios = present(m.studios?.edges).flatMap((e) => (e.node ? [{ ...e, node: e.node }] : []));
+    return { edges: peopleEdges(m.staff?.edges), studios, hasNextPage: Boolean(m.staff?.pageInfo?.hasNextPage) };
+  }
+
+  /** A show's reviews, most upvoted first, and how its scores spread. Reviewers aren't asked for. */
+  async reviewsOf(mediaId: number, perPage: number, page: number) {
+    const { Media: m } = await this.request<{
+      Media: {
+        averageScore: number | null;
+        stats: { scoreDistribution: Holey<{ score: number | null; amount: number | null }> } | null;
+        reviews: (Paged & { nodes: Holey<Review> }) | null;
+      };
+    }>(
+      `query ($id: Int, $page: Int, $perPage: Int) {
+        Media(id: $id) {
+          averageScore
+          stats { scoreDistribution { score amount } }
+          reviews(sort: [RATING_DESC], page: $page, perPage: $perPage) {
+            pageInfo { hasNextPage }
+            nodes { summary score rating ratingAmount siteUrl }
+          }
+        }
+      }`,
+      { id: mediaId, page, perPage },
+    );
+    return {
+      averageScore: m.averageScore,
+      distribution: present(m.stats?.scoreDistribution).flatMap((d) => (d.score != null && d.amount != null ? [{ score: d.score, amount: d.amount }] : [])),
+      reviews: present(m.reviews?.nodes),
+      hasNextPage: Boolean(m.reviews?.pageInfo?.hasNextPage),
+    };
+  }
+
+  /** People (voice actors, directors, authors) by name or ID, with their roles and other work: one request. */
+  async people(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<PersonDetail[]> {
+    const data = await this.request<{ Page: { staff: Holey<Omit<PersonDetail, "roles" | "work"> & Record<string, unknown>> } }>(
+      `query (${CREDIT_PARAMS}) {
+        Page(perPage: 5) {
+          staff(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            ${NAME_FIELDS} siteUrl favourites primaryOccupations description
+            ${creditFields("roles", "characterMedia", "", "characterRole characters { name { full } }")}
+            ${creditFields("work", "staffMedia", "", "staffRole")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage },
+    );
+    return present(data.Page.staff).map((p) => ({
+      ...withName(p),
+      roles: readCredits(p, "roles", (e) => present(e.characters).map((c) => c.name?.full ?? null)),
+      work: readCredits(p, "work", (e) => [e.staffRole ?? null]),
+    }));
+  }
+
+  /** Characters by name or ID, with what they appear in and who voices them there: one request. */
+  async characters(by: NameOrId, { sort, perPage, page, language }: CreditPage): Promise<CharacterDetail[]> {
+    const data = await this.request<{ Page: { characters: Holey<Omit<CharacterDetail, "appearances" | "voiceActors"> & Record<string, unknown>> } }>(
+      `query (${CREDIT_PARAMS}, $language: StaffLanguage) {
+        Page(perPage: 5) {
+          characters(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            ${NAME_FIELDS} siteUrl favourites description
+            ${creditFields("titles", "media", "", "characterRole voiceActors(language: $language) { id name { full native } }")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage, language },
+    );
+    return present(data.Page.characters).map((c) => ({
+      ...withName(c),
+      voiceActors: [c.titlesMine, c.titles].flatMap((t) => present((t as CreditConnection)?.edges)).flatMap((e) => present(e.voiceActors)).map(withName),
+      appearances: readCredits(c, "titles", (e) => [e.characterRole?.toLowerCase() ?? null]),
+    }));
+  }
+
+  /** Studios by name or ID, with what they animated (or, for one that doesn't animate, produced): one request. */
+  async studios(by: NameOrId, { sort, perPage, page }: CreditPage): Promise<StudioDetail[]> {
+    const data = await this.request<{ Page: { studios: Holey<Omit<StudioDetail, "titles"> & Record<string, unknown>> } }>(
+      `query (${CREDIT_PARAMS}) {
+        Page(perPage: 5) {
+          studios(search: $search, id: $id, sort: [SEARCH_MATCH]) {
+            id name isAnimationStudio siteUrl favourites
+            ${creditFields("animated", "media", ", isMain: true", "isMainStudio")}
+            ${creditFields("produced", "media", "", "isMainStudio")}
+          }
+        }
+      }`,
+      { ...by, sort: [sort], page, perPage },
+    );
+    return present(data.Page.studios).map((s) => ({ ...s, titles: readCredits(s, s.isAnimationStudio ? "animated" : "produced", () => []) }));
+  }
+
+  /** People or characters who share one of a name's words (its three longest), for a name AniList spells differently. */
+  async namesLike(kind: "person" | "character", name: string): Promise<PersonName[]> {
+    const words = [...new Set(name.split(/\s+/).filter((w) => w.length > 1))].sort((a, b) => b.length - a.length).slice(0, 3);
+    if (words.length < 2) return [];
+    const field = kind === "person" ? "staff" : "characters";
+    const data = await this.request<Record<string, Record<string, Holey<RawName>> | null>>(
+      `query (${words.map((_, i) => `$w${i}: String`).join(", ")}) {
+        ${words.map((_, i) => `n${i}: Page(perPage: 25) { ${field}(search: $w${i}, sort: [SEARCH_MATCH]) { ${NAME_FIELDS} } }`).join("\n")}
+      }`,
+      Object.fromEntries(words.map((w, i) => [`w${i}`, w])),
+      { cost: words.length },
+    );
+    return [...new Map(words.flatMap((_, i) => present(data[`n${i}`]?.[field]).map(withName)).map((p) => [p.id, p])).values()];
   }
 
   /** An anime or manga by ID (AniList's IDs don't repeat across the two); `type` says which it is. */
@@ -1064,6 +1466,7 @@ export class AniListClient {
         Page(perPage: 50) {
           media(id_in: $ids) {
             ${MEDIA_FIELDS}
+            isAdult
             ${oneShowFields(options)}
             mediaListEntry { ${ENTRY_FIELDS} }
             relations {
@@ -1072,6 +1475,7 @@ export class AniListClient {
                 node {
                   type
                   ${MEDIA_FIELDS}
+                  isAdult
                   ${oneShowFields(options)}
                   mediaListEntry { ${ENTRY_FIELDS} }
                   relations { edges { ${RELATION_EDGE} } }
@@ -1105,19 +1509,27 @@ export class AniListClient {
   }
 
   /** Compare only visible entries. Never request another user's notes or custom list names. */
-  async comparisonList(userName: string, type: MediaType) {
-    type Row = { mediaId: number; status: ListStatus; score: number; private: boolean };
+  async comparisonList(userName: string, type: MediaType): Promise<Map<number, ComparedEntry>> {
+    type Row = ComparedEntry & { private: boolean | null };
     const { MediaListCollection: collection } = await this.request<{
       MediaListCollection: { lists: { entries: Row[] }[]; hasNextChunk: boolean } | null;
     }>(`query ($userName: String, $type: MediaType) {
       MediaListCollection(userName: $userName, type: $type) {
         hasNextChunk
-        lists { entries { mediaId status score(format: POINT_10_DECIMAL) private } }
+        lists { entries {
+          mediaId status score(format: POINT_10_DECIMAL) private
+          media { id type title { romaji english native } format seasonYear startDate { year month day } averageScore isAdult }
+        } }
       }
-    }`, { userName, type });
+    }`, { userName, type }).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) {
+        throw new AniListError(`AniList has no user "${userName}", or their list isn't public. Check the username on their profile's address (anilist.co/user/...).`, 404);
+      }
+      throw err;
+    });
     if (!collection) throw new Error("No visible list for that AniList username.");
     if (collection.hasNextChunk) throw new Error("AniList returned a partial list. Can't compare reliably.");
-    return new Map(collection.lists.flatMap(l => l.entries).filter(e => !e.private).map(e => [e.mediaId, e]));
+    return new Map(collection.lists.flatMap(l => l.entries).filter(e => !maybePrivate(e)).map(e => [e.mediaId, e]));
   }
 
   private async fetchMyList(type: MediaType): Promise<Map<number, ListItem>> {
@@ -1203,7 +1615,8 @@ export class AniListClient {
     type?: MediaType;
     from?: number;
     to?: number;
-    mediaId?: number;
+    /** Only these shows' updates. */
+    mediaIds?: number[];
     pages?: number;
     maxPages?: number;
     light?: (a: ListActivity) => boolean;
@@ -1224,11 +1637,11 @@ export class AniListClient {
       const data = await this.request<{
         Page: { pageInfo: { hasNextPage: boolean }; activities: (ListActivity | Record<string, never>)[] };
       }>(
-        `query (${options.following ? "" : "$userId: Int,"} $mediaId: Int, $from: Int, $to: Int, $page: Int) {
+        `query (${options.following ? "" : "$userId: Int,"} $mediaIds: [Int], $from: Int, $to: Int, $page: Int) {
         Page(page: $page, perPage: 50) {
           pageInfo { hasNextPage }
           activities(
-            ${options.following ? "isFollowing: true" : "userId: $userId"}, mediaId: $mediaId, type: ${options.type === "MANGA" ? "MANGA_LIST" : "ANIME_LIST"}, sort: ID_DESC,
+            ${options.following ? "isFollowing: true" : "userId: $userId"}, mediaId_in: $mediaIds, type: ${options.type === "MANGA" ? "MANGA_LIST" : "ANIME_LIST"}, sort: ID_DESC,
             createdAt_greater: $from, createdAt_lesser: $to
           ) {
             ... on ListActivity {
@@ -1241,7 +1654,7 @@ export class AniListClient {
       }`,
         {
           userId: options.following ? undefined : viewer.id,
-          mediaId: options.mediaId,
+          mediaIds: options.mediaIds,
           // AniList's bounds are exclusive on both ends.
           from: options.from !== undefined ? options.from - 1 : undefined,
           to: options.to,
@@ -1288,7 +1701,12 @@ export class AniListClient {
         }
       }`,
       input,
-    ).then((data) => data.SaveMediaListEntry);
+    ).then(async ({ SaveMediaListEntry: saved }) => {
+      if (saved.private != null) return saved;
+      // Who can see it is asked again before it's cached and kept for undo; the save itself stands either way.
+      const again = await this.getMedia(input.mediaId).catch(() => null);
+      return { ...saved, private: again?.mediaListEntry?.private ?? null };
+    });
     return this.patchList(input.mediaId, save, (entries, saved, type) => {
       if (typeOf(saved.media) === type) entries.set(saved.media.id, saved);
     });

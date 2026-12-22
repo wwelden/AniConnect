@@ -13,8 +13,9 @@ export interface Snapshot {
   completedAt: FuzzyDate;
   repeat: number;
   notes: string | null;
-  /** Kept so an entry that was removed comes back with its settings, though no tool changes these. */
-  private: boolean;
+  /** The settings update_shows changes; also kept so an entry that was removed comes back with them. */
+  /** null when AniList didn't say, so undo never makes a private entry public on a guess. */
+  private: boolean | null;
   hiddenFromStatusLists: boolean;
   customLists: string[];
 }
@@ -61,7 +62,7 @@ export function snapshot(entry: Partial<ListEntry> | null | undefined): Snapshot
     completedAt: date(entry.completedAt),
     repeat: entry.repeat ?? 0,
     notes: entry.notes || null,
-    private: entry.private ?? false,
+    private: entry.private === undefined ? false : entry.private,
     hiddenFromStatusLists: entry.hiddenFromStatusLists ?? false,
     customLists: (entry.customLists ?? [])
       .filter((l) => l.enabled)
@@ -76,6 +77,11 @@ function date(d: FuzzyDate | null | undefined): FuzzyDate {
 
 function same(a: Snapshot | null, b: Snapshot | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** The same but for who can see it, which AniList didn't say one of the times: no sign of a change made elsewhere. */
+function sameButUntold(a: Snapshot | null, b: Snapshot | null): boolean {
+  return Boolean(a && b) && (a!.private === null || b!.private === null) && same({ ...a!, private: null }, { ...b!, private: null });
 }
 
 /** How many tool calls' worth of changes are kept. */
@@ -127,7 +133,11 @@ export class Journal {
   }
 
   record(tool: string, changes: Change[]): void {
-    const real = changes.filter((c) => (isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after)));
+    // One AniList wouldn't say is private may have changed just that: kept, so undo speaks of it
+    // rather than taking back the change before it.
+    const real = changes.filter((c) =>
+      isFavoriteChange(c) ? c.favorite.before !== c.favorite.after : !same(c.before, c.after) || c.after?.private === null,
+    );
     if (real.length === 0) return;
     this.dirty = true;
     this.groups.push({ tool, changes: real, seq: ++this.recorded });
@@ -251,7 +261,7 @@ async function undoEntry(
 ): Promise<string> {
   const title = displayTitle(change.title, viewer.titleLanguage);
   const now = current.get(change.mediaId) ?? null;
-  if (!same(snapshot(now), change.after)) {
+  if (!same(snapshot(now), change.after) && !sameButUntold(snapshot(now), change.after)) {
     return `${title}: not undone, it has changed since (on anilist.co or in another app).`;
   }
   const before = change.before;
@@ -261,6 +271,10 @@ async function undoEntry(
     current.set(change.mediaId, null);
     return `${title}: removed from your list again.`;
   }
+  // Never made public on a guess: one AniList won't tell about now is left as it is, unless the
+  // change was to that, and one made anew is hidden when it isn't known what it was.
+  const untouched = now?.private === null && before.private === change.after?.private;
+  const visibility = !now ? (before.private ?? true) : untouched ? undefined : (before.private ?? undefined);
   const saved = await client.saveEntry({
     mediaId: change.mediaId,
     status: before.status,
@@ -272,10 +286,30 @@ async function undoEntry(
     completedAt: before.completedAt,
     repeat: before.repeat,
     notes: before.notes ?? "",
-    private: before.private,
+    private: visibility,
     hiddenFromStatusLists: before.hiddenFromStatusLists,
     customLists: before.customLists,
   });
   current.set(change.mediaId, saved);
-  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}`;
+  return `${now ? "Restored" : "Put back on your list"}: ${describeEntry(saved.media, saved, viewer)}${notRestored(before, saved, visibility)}`;
+}
+
+/** What AniList's answer says didn't come back: who can see the entry, and its custom lists. */
+function notRestored(before: Snapshot, saved: ListEntry, asked: boolean | undefined): string {
+  const problems: string[] = [];
+  if (asked === undefined) {
+    if (before.private === null) problems.push("AniList didn't say who could see it before, so that was left as it is now: check it on anilist.co");
+  } else if (saved.private == null) problems.push(`AniList didn't say who can see it now${before.private === null ? ", nor before, so it was asked to make it private" : ""}: check it on anilist.co`);
+  else if (saved.private === asked) {
+    if (before.private === null) problems.push("AniList didn't say who could see it before, so it was put back as private");
+  } else {
+    problems.push(asked ? "AniList didn't make it private again: other people can see it" : "AniList didn't make it visible again: it's still private");
+  }
+  const lists = snapshot(saved)!.customLists;
+  const quoted = (names: string[]) => names.map((l) => `"${l}"`).join(", ");
+  const missing = before.customLists.filter((l) => !lists.includes(l));
+  const extra = lists.filter((l) => !before.customLists.includes(l));
+  if (missing.length) problems.push(`AniList didn't put it back on custom list ${quoted(missing)}`);
+  if (extra.length) problems.push(`AniList didn't take it off custom list ${quoted(extra)}`);
+  return problems.length ? `\nNot all of it came back. ${problems.join(". ")}.` : "";
 }

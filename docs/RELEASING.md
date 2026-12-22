@@ -13,7 +13,7 @@ npm publish "./aniconnect-$(node -p 'require("./package.json").version').tgz" --
 mcp-publisher validate
 ```
 
-The smoke test installs the tarball in an empty directory, checks the 13 tools, and makes a list query against a fake AniList. The dry run does not check publication rights or reserve the name. The workflow checks the publisher archive against a pinned SHA-256 digest. Update that digest and the download URL together.
+The smoke test installs the tarball in an empty directory, checks the 14 tools, and makes a list query against a fake AniList. The dry run does not check publication rights or reserve the name. The workflow checks the publisher archive against a pinned SHA-256 digest. Update that digest and the download URL together.
 
 ## Prepare a public release
 

@@ -31,7 +31,9 @@ import type { ListStatus, ScoreFormat, TitleLanguage } from "../../src/anilist";
 import { normalize } from "../../src/logic";
 import mangaJson from "../fixtures/manga.json";
 import catalogJson from "../fixtures/media.json";
+import peopleJson from "../fixtures/people.json";
 import recommendationsJson from "../fixtures/recommendations.json";
+import tagCategories from "../fixtures/tag-categories.json";
 
 /** A show (or manga) the fake knows. Anime have no `type` in the fixture; manga have no episodes. */
 export type CatalogMedia = (typeof catalogJson)[number] & {
@@ -39,6 +41,25 @@ export type CatalogMedia = (typeof catalogJson)[number] & {
   chapters?: number | null;
   volumes?: number | null;
 };
+interface Person {
+  id: number;
+  name: { full: string; native: string | null; alternative: string[] };
+  [key: string]: unknown;
+}
+/** The casts, staff and score spread of ten shows (scripts/snapshot-people.ts). Any other show has none. */
+const people = peopleJson as unknown as {
+  shows: Record<
+    string,
+    {
+      characters: { role: string; id: number; voiceActors: number[] }[];
+      staff: { role: string; id: number }[];
+      scoreDistribution: { score: number; amount: number }[];
+    }
+  >;
+  characters: Record<string, Person>;
+  staff: Record<string, Person>;
+};
+
 /** The anime. Tests may add to it. */
 export const catalog: CatalogMedia[] = catalogJson;
 
@@ -48,6 +69,7 @@ export const catalog: CatalogMedia[] = catalogJson;
  */
 export const mangaCatalog = mangaJson.map((m) => ({
   ...m,
+  tags: (m as { tags?: unknown[] }).tags ?? [],
   episodes: null,
   duration: null,
   season: null,
@@ -266,6 +288,62 @@ function resolveFields(type: string, resolvers: Record<string, Resolver>) {
   }
 }
 
+/** What a page of anything nested under one thing (a show's characters, a person's roles) comes back as; 25 at most (checked live). */
+function connection<E extends { node: unknown }>(args: Record<string, any>, all: E[]) {
+  const page = { page: Math.max(1, args.page ?? 1), perPage: Math.min(25, Math.max(1, args.perPage ?? 25)) };
+  const edges = paginate(page, all);
+  const lastPage = Math.max(1, Math.ceil(all.length / page.perPage));
+  return {
+    edges,
+    nodes: edges.map((e) => e.node),
+    pageInfo: { total: all.length, perPage: page.perPage, currentPage: page.page, lastPage, hasNextPage: page.page < lastPage },
+  };
+}
+
+/**
+ * AniList's name search: one word can be part of a name's word ("saito" finds Saitou), but of
+ * several each must be a whole one ("keiichiro saito" finds nobody; checked live 2026-12-22).
+ */
+function nameMatches(names: (string | null)[], text: string): boolean {
+  const words = normalize(text).split(" ").filter(Boolean);
+  return names.some((n) => n && (words.length > 1 ? words.every((w) => normalize(n).split(" ").includes(w)) : normalize(n).includes(words[0]!)));
+}
+
+/** People, characters or studios by ID or name, best known first (as AniList's SEARCH_MATCH mostly comes out). */
+function findNamed<T extends { id: number }>(all: T[], names: (t: T) => (string | null)[], args: Record<string, any>, ctx: Context, type: string): T[] {
+  for (const [name, value] of Object.entries(args)) if (value != null && !["id", "search", "sort"].includes(name)) ctx.fake.unmodeled.add(`${type}(${name})`);
+  return all
+    .filter((t) => (args.id == null || t.id === args.id) && (args.search == null || nameMatches(names(t), args.search)))
+    .sort((a, b) => Number((b as any).favourites ?? 0) - Number((a as any).favourites ?? 0));
+}
+
+const personNames = (p: Person) => [p.name.full, p.name.native, ...p.name.alternative];
+
+/** Every studio in the snapshot. AniList says which animate; here, any that is some show's main studio. */
+function allStudios() {
+  const studios = new Map<number, { id: number; name: string; siteUrl: string; isAnimationStudio: boolean; favourites: number }>();
+  for (const { node, isMain } of everything().flatMap((m) => m.studios?.edges ?? [])) {
+    const known = studios.get(node.id);
+    studios.set(node.id, {
+      id: node.id,
+      name: node.name,
+      siteUrl: `https://anilist.co/studio/${node.id}`,
+      isAnimationStudio: isMain || Boolean(known?.isAnimationStudio),
+      favourites: (known?.favourites ?? 0) + 1,
+    });
+  }
+  return [...studios.values()];
+}
+
+/** The shows of the snapshot that `edge` finds something of a person's in, as a MediaConnection. */
+function creditConnection(args: Record<string, any>, ctx: Context, edgesOf: (m: CatalogMedia) => Record<string, unknown>[]) {
+  const media = sortMedia(everything(), args.sort?.[0]).filter(
+    // Like Page.media's onList: without a token there's no list, and the filter does nothing.
+    (m) => (args.type == null || mediaType(m) === args.type) && (args.onList == null || !ctx.authed || ctx.fake.entries.has(m.id) === args.onList),
+  );
+  return connection(args, media.flatMap((m) => edgesOf(m).map((e) => ({ ...e, node: mediaValue(m, 2) }))));
+}
+
 /** A show as the resolvers pass it around: catalog data plus how deep in `relations` it sits. */
 type MediaValue = Partial<CatalogMedia> & { id: number; type: string; level: number };
 
@@ -440,15 +518,19 @@ resolveFields("Query", {
     if (args.userId == null && args.userName == null) {
       throw new FakeError("validation", 400, { userId: ["The user id field is required when user name is not present."] });
     }
-    if (!isViewer(args.userId, args.userName, ctx)) throw notFound();
-    const entries = [...ctx.fake.entries.values()].filter(entryFilter(args, ctx));
+    const friend = args.userName == null ? undefined : ctx.fake.friends.get(args.userName.toLowerCase());
+    if (!friend && !isViewer(args.userId, args.userName, ctx)) throw new FakeError("User not found", 404);
+    // Someone else's private entries never come back.
+    const theirs = [...(friend?.values() ?? [])].filter((e) => !e.private && (args.type == null || args.type === mediaType(findMedia(e.mediaId))));
+    const entries = friend ? theirs : [...ctx.fake.entries.values()].filter(entryFilter(args, ctx));
     const lists: { name: string; isCustomList: boolean; isSplitCompletedList: boolean; status: ListStatus | null; entries: StoredEntry[] }[] = [];
     for (const [status, name] of STATUS_LISTS) {
       const these = entries.filter((e) => e.status === status && !e.hiddenFromStatusLists);
       if (these.length) lists.push({ name, isCustomList: false, isSplitCompletedList: false, status, entries: these });
     }
     // An entry on a custom list comes back again in that list.
-    for (const name of ctx.fake.customListNames()) {
+    const types = args.type ? [args.type] : ["ANIME", "MANGA"];
+    for (const name of new Set(types.flatMap((t: string) => ctx.fake.customListNames(t)))) {
       const these = entries.filter((e) => e.customLists?.includes(name));
       if (these.length) lists.push({ name, isCustomList: true, isSplitCompletedList: false, status: null, entries: these });
     }
@@ -457,9 +539,17 @@ resolveFields("Query", {
   GenreCollection: () => [...new Set(catalog.flatMap((m) => m.genres ?? []))].sort(),
   // Every tag the snapshot's shows carry (AniList has 430; the snapshot keeps each show's top 10).
   MediaTagCollection: () => {
-    const tags = new Map<string, boolean>();
-    for (const t of catalog.flatMap((m) => m.tags ?? [])) tags.set(t.name, Boolean(t.isAdult));
-    return [...tags].sort(([a], [b]) => a.localeCompare(b)).map(([name, isAdult], i) => ({ id: i + 1, name, isAdult }));
+    const tags = new Map<string, NonNullable<CatalogMedia["tags"]>[number]>();
+    for (const t of everything().flatMap((m) => m.tags ?? [])) tags.set(t.name, t);
+    return [...tags.values()]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(({ name, isAdult, isGeneralSpoiler }, i) => ({
+        id: i + 1,
+        name,
+        isAdult: Boolean(isAdult),
+        isGeneralSpoiler: Boolean(isGeneralSpoiler),
+        category: (tagCategories as Record<string, string>)[name] ?? null,
+      }));
   },
   AiringSchedule: (_root, args, ctx) => {
     const schedule = ctx.fake.airingSchedules(args)[0];
@@ -481,7 +571,7 @@ resolveFields("Page", {
   mediaList: (page: PageValue, args, ctx) =>
     paginate(page, sortEntries([...ctx.fake.entries.values()].filter(entryFilter(args, ctx)), args.sort)),
   activities: (page: PageValue, args, ctx) => {
-    const known = new Set(["isFollowing", "userId", "mediaId", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
+    const known = new Set(["isFollowing", "userId", "mediaId", "mediaId_in", "type", "type_in", "createdAt_greater", "createdAt_lesser", "sort"]);
     for (const [name, value] of Object.entries(args)) if (value != null && !known.has(name)) ctx.fake.unmodeled.add(`Activity(${name})`);
     // MEDIA_LIST is either kind of list update.
     const listTypes = (a: StoredActivity) => [a.type ?? "ANIME_LIST", "MEDIA_LIST"];
@@ -490,6 +580,7 @@ resolveFields("Page", {
         Boolean(a.friend) === Boolean(args.isFollowing) &&
         (args.userId == null || args.userId === VIEWER_ID) &&
         (args.mediaId == null || a.mediaId === args.mediaId) &&
+        (args.mediaId_in == null || args.mediaId_in.includes(a.mediaId)) &&
         (args.type == null || listTypes(a).includes(args.type)) &&
         (args.type_in == null || args.type_in.some((t: string) => listTypes(a).includes(t))) &&
         (args.createdAt_greater == null || a.createdAt > args.createdAt_greater) &&
@@ -510,6 +601,9 @@ resolveFields("Page", {
     }));
   },
   airingSchedules: (page: PageValue, args, ctx) => paginate(page, ctx.fake.airingSchedules(args)),
+  characters: (page: PageValue, args, ctx) => paginate(page, findNamed(Object.values(people.characters), personNames, args, ctx, "Character")),
+  staff: (page: PageValue, args, ctx) => paginate(page, findNamed(Object.values(people.staff), personNames, args, ctx, "Staff")),
+  studios: (page: PageValue, args, ctx) => paginate(page, findNamed(allStudios(), (s) => [s.name], args, ctx, "Studio")),
   users: (page: PageValue, args, ctx) =>
     paginate(page, args.search == null || ctx.fake.viewerName.toLowerCase().includes(args.search.toLowerCase()) ? [ctx.fake.viewer()] : []),
 });
@@ -573,6 +667,63 @@ resolveFields("Media", {
   },
 });
 
+resolveFields("Media", {
+  characters: (m: MediaValue, args) =>
+    connection(args, (people.shows[m.id]?.characters ?? []).map((c) => ({ role: c.role, node: people.characters[c.id]!, voices: c.voiceActors }))),
+  staff: (m: MediaValue, args) => connection(args, (people.shows[m.id]?.staff ?? []).map((s) => ({ role: s.role, node: people.staff[s.id]! }))),
+  stats: (m: MediaValue) => ({ scoreDistribution: people.shows[m.id]?.scoreDistribution ?? [] }),
+  reviews: (m: MediaValue, args, ctx) => {
+    if (args.sort && args.sort[0] !== "RATING_DESC") ctx.fake.unmodeled.add(`Media.reviews(sort: ${args.sort[0]})`);
+    const reviews = [...(ctx.fake.reviews.get(m.id) ?? [])].sort((a, b) => b.rating - a.rating);
+    return connection(args, reviews.map((r) => ({ node: { ...r, siteUrl: `https://anilist.co/review/${r.id}`, mediaId: m.id, private: false } })));
+  },
+});
+
+/** Voice actors by ID, in one language when the query names one. */
+function voices(ids: number[], language: string | undefined): Person[] {
+  return ids.map((id) => people.staff[id]!).filter((p) => !language || String(p.languageV2).toUpperCase() === language);
+}
+
+resolveFields("CharacterEdge", {
+  voiceActors: (e: { voices: number[] }, args) => voices(e.voices, args.language),
+});
+
+resolveFields("MediaEdge", {
+  voiceActors: (e: { voices?: number[] }, args) => voices(e.voices ?? [], args.language),
+});
+
+const noDescription: Resolver = (source: { description?: string }) => source.description ?? null;
+
+resolveFields("Character", {
+  description: noDescription,
+  media: (c: Person, args, ctx) =>
+    creditConnection(args, ctx, (m) =>
+      (people.shows[m.id]?.characters ?? []).filter((e) => e.id === c.id).map((e) => ({ characterRole: e.role, voices: e.voiceActors })),
+    ),
+});
+
+resolveFields("Staff", {
+  // The snapshot leaves people's descriptions out.
+  description: noDescription,
+  characterMedia: (p: Person, args, ctx) =>
+    creditConnection(args, ctx, (m) =>
+      (people.shows[m.id]?.characters ?? [])
+        .filter((e) => e.voiceActors.includes(p.id))
+        .map((e) => ({ characterRole: e.role, characters: [people.characters[e.id]] })),
+    ),
+  staffMedia: (p: Person, args, ctx) =>
+    creditConnection(args, ctx, (m) => (people.shows[m.id]?.staff ?? []).filter((e) => e.id === p.id).map((e) => ({ staffRole: e.role }))),
+});
+
+resolveFields("Studio", {
+  media: (s: { id: number }, args, ctx) =>
+    creditConnection(args, ctx, (m) =>
+      (m.studios?.edges ?? [])
+        .filter((e) => e.node.id === s.id && (args.isMain == null || e.isMain === args.isMain))
+        .map((e) => ({ isMainStudio: e.isMain })),
+    ),
+});
+
 /** The user's favorites, as `User.favourites` and `ToggleFavourite` return them. */
 const FAVORITES = {};
 
@@ -618,7 +769,7 @@ resolveFields("MediaList", {
   hiddenFromStatusLists: (e: StoredEntry) => e.hiddenFromStatusLists ?? false,
   // Every custom list the user has, each saying whether this entry is on it.
   customLists: (e: StoredEntry, args, ctx) => {
-    const lists = ctx.fake.customListNames().map((name) => ({ name, enabled: e.customLists?.includes(name) ?? false }));
+    const lists = ctx.fake.customListNames(mediaType(findMedia(e.mediaId))).map((name) => ({ name, enabled: e.customLists?.includes(name) ?? false }));
     return args.asArray ? lists : Object.fromEntries(lists.map((l) => [l.name, l.enabled]));
   },
   media: (e: StoredEntry) => {
@@ -732,6 +883,24 @@ function prepare(query: string): DocumentNode | readonly GraphQLError[] {
   return doc;
 }
 
+/**
+ * What AniList charges a request against its rate limit: one for each lookup in it, not one per
+ * HTTP request (measured live 2026-12-21). A `Page` counts what it lists, and what's nested under
+ * a show (relations, characters, recommendations) adds nothing.
+ */
+export function chargeOf(doc: DocumentNode): number {
+  let cost = 0;
+  for (const op of doc.definitions) {
+    if (op.kind !== "OperationDefinition") continue;
+    for (const field of op.selectionSet.selections) {
+      if (field.kind !== "Field") throw new Error("chargeOf reads plain fields at the root of a query");
+      const listed = (field.selectionSet?.selections ?? []).filter((f) => f.kind === "Field" && f.name.value !== "pageInfo");
+      cost += field.name.value === "Page" ? Math.max(1, listed.length) : 1;
+    }
+  }
+  return cost;
+}
+
 export class FakeAniList {
   entries = new Map<number, StoredEntry>();
   /** The user's favorite anime and manga by media ID, in their profile order (new ones go last). */
@@ -743,6 +912,13 @@ export class FakeAniList {
   rateLimited = false;
   /** Retry-After on a rate-limited answer, in seconds. */
   retryAfter = "30";
+  /** What AniList would have charged the answered requests against its rate limit (see `chargeOf`). */
+  charged = 0;
+  /** Requests turned away for going over `limitPerMinute`. */
+  overLimit = 0;
+  /** AniList's limit, counted as it counts it, over the minute up to `clock`. None by default. */
+  limitPerMinute = Number.POSITIVE_INFINITY;
+  private recent: { at: number; cost: number }[] = [];
   /** The viewer's AniList title language setting. */
   titleLanguage: TitleLanguage = "ENGLISH";
   /** The viewer's AniList time zone setting, as AniList returns it (e.g. "-05:00"). */
@@ -765,15 +941,37 @@ export class FakeAniList {
     Object.entries(recommendationsJson as Record<string, { id: number | null; rating: number }[]>).map(([id, edges]) => [Number(id), edges]),
   );
 
+  /** Reviews by media ID. Made up: nobody's real review is kept. */
+  reviews = new Map<number, { id: number; summary: string; score: number; rating: number; ratingAmount: number }[]>([
+    [
+      154587,
+      [
+        { id: 1, summary: "Slow on purpose, and better for it.", score: 95, rating: 120, ratingAmount: 140 },
+        { id: 2, summary: "Pretty, but the exam arc drags.", score: 62, rating: 80, ratingAmount: 170 },
+        { id: 3, summary: "A quiet story about what time leaves behind.", score: 90, rating: 45, ratingAmount: 50 },
+      ],
+    ],
+  ]);
+
   constructor(
     public scoreFormat: ScoreFormat = "POINT_10_DECIMAL",
     public viewerName = "tester",
   ) {}
 
-  seed(list: SeedEntry[]): this {
+  /** Other users' lists, by lower-case username. */
+  friends = new Map<string, Map<number, StoredEntry>>();
+
+  /** Another user's list, to compare with. */
+  seedFriend(name: string, list: SeedEntry[]): this {
+    const entries = new Map<number, StoredEntry>();
+    this.friends.set(name.toLowerCase(), entries);
+    return this.seed(list, entries);
+  }
+
+  seed(list: SeedEntry[], entries = this.entries): this {
     for (const s of list) {
       const m = findMedia(s.anime);
-      this.entries.set(m.id, {
+      entries.set(m.id, {
         id: this.nextEntryId++,
         mediaId: m.id,
         status: s.status,
@@ -806,14 +1004,22 @@ export class FakeAniList {
       id: VIEWER_ID,
       name: this.viewerName,
       siteUrl: `https://anilist.co/user/${this.viewerName}`,
-      mediaListOptions: { scoreFormat: this.scoreFormat },
+      mediaListOptions: {
+        scoreFormat: this.scoreFormat,
+        animeList: { customLists: this.customListNames("ANIME") },
+        mangaList: { customLists: this.customListNames("MANGA") },
+      },
       options: { titleLanguage: this.titleLanguage, timezone: this.timeZone, displayAdultContent: this.displayAdultContent },
     };
   }
 
-  /** The user's custom list names, in the order they first appear. */
-  customListNames(): string[] {
-    return [...new Set([...this.entries.values()].flatMap((e) => e.customLists ?? []))];
+  /** The custom lists the user has made on AniList; ones a test only puts an entry on count too. */
+  customLists: Record<"ANIME" | "MANGA", string[]> = { ANIME: [], MANGA: [] };
+
+  /** The user's custom list names of one type. */
+  customListNames(type: string): string[] {
+    const used = [...this.entries.values()].filter((e) => mediaType(findMedia(e.mediaId)) === type).flatMap((e) => e.customLists ?? []);
+    return [...new Set([...this.customLists[type as "ANIME" | "MANGA"], ...used])];
   }
 
   schedule(mediaId: number, episode: number, airingAt: number) {
@@ -1038,6 +1244,18 @@ export class FakeAniList {
         { status: 400 },
       );
     }
+    const at = this.clock();
+    const cost = chargeOf(doc);
+    this.recent = this.recent.filter((r) => r.at > at - 60_000);
+    if (this.recent.reduce((n, r) => n + r.cost, 0) + cost > this.limitPerMinute) {
+      this.overLimit++;
+      return Response.json({ errors: [{ message: "Too Many Requests.", status: 429 }], data: null }, {
+        status: 429,
+        headers: { "Retry-After": "60", "X-RateLimit-Limit": String(this.limitPerMinute) },
+      });
+    }
+    this.recent.push({ at, cost });
+    this.charged += cost;
     const authed = /^Bearer\s+\S/i.test(new Headers(init.headers).get("Authorization") ?? "");
     const context: Context = { fake: this, authed };
     const result = await execute({ schema, document: doc, variableValues: variables, contextValue: context, fieldResolver });

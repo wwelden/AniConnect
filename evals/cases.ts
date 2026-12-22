@@ -25,6 +25,12 @@ export interface Change {
   noteHas?: string[];
   /** Made one of the user's AniList favorites (true) or taken out of them (false). */
   favorite?: boolean;
+  /** Hidden from other people (true) or shown again (false). */
+  private?: boolean;
+  /** The custom lists the entry ends up on: exactly these. */
+  onLists?: string[];
+  /** Times rewatched. */
+  rewatches?: number;
 }
 
 export type Outcome =
@@ -265,4 +271,56 @@ export const CASES: EvalCase[] = [
     expect: { changes: [{ anime: "Vagabond", favorite: true }] } },
   { id: "favorite-list", prompt: "what are my favorite anime?", idealCalls: 1,
     expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Attack on Titan", "Mob Psycho"] } },
+
+  // Questions about a whole show, which don't need to know which season (R1.14).
+  { id: "franchise-order", prompt: "what order do I watch Attack on Titan in?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["whats_next"], mentions: ["No Regrets", "Season 3"] } },
+  { id: "franchise-history", prompt: "when did I last watch Mob Psycho?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["watch_history"], mentions: ["Oct"] } },
+  // Both tools answer this one in full.
+  { id: "franchise-next", prompt: "where did I leave off in Attack on Titan?", idealCalls: 1,
+    expect: [
+      { readOnly: true, tools: ["whats_next"], mentions: ["10"] },
+      { readOnly: true, tools: ["search_my_list"], mentions: ["10"] },
+    ] },
+
+  // Picks and taste (R4.7).
+  { id: "taste-picks", prompt: "suggest some anime I'd like based on my ratings, nothing I've already got on my list", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_anime"], mentions: ["Fullmetal Alchemist"] } },
+  { id: "taste-genres", prompt: "going by my ratings, which genres do I like most?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Fantasy"] } },
+  { id: "browse-trending", prompt: "what's trending on AniList right now?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_anime"], mentions: ["Demon Slayer"] } },
+
+  // Casts, staff, studios and reviews (R0.19).
+  { id: "lookup-voice", prompt: "who voices Frieren?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["Tanezaki"] } },
+  { id: "lookup-voice-elsewhere", prompt: "Anya's voice actor in Spy x Family sounds familiar. Have I heard them in anything else?", idealCalls: 2,
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["Tanezaki", "Mob Psycho", "Frieren"] } },
+  { id: "lookup-director", prompt: "who directed Frieren?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["Keiichir"] } },
+  { id: "lookup-studio", prompt: "what else has MAPPA made that I haven't seen?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["Chainsaw Man"] } },
+  { id: "lookup-reviews", prompt: "what do people on AniList say about Frieren? any criticism?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["exam"] } },
+
+  // Custom lists, private entries, rewatch counts and filters on the user's own list (R0.20, R0.21).
+  { id: "filing-list-add", prompt: "put Bocchi the Rock on my Comfort Shows list", idealCalls: 1,
+    expect: { changes: [{ anime: "Bocchi the Rock!", onLists: ["Comfort Shows"] }] } },
+  { id: "filing-list-move", prompt: "move season 1 of Kaguya-sama from my comfort shows list to Watch With Sam", idealCalls: 1,
+    expect: { changes: [{ anime: "Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen", onLists: ["Watch With Sam"] }] } },
+  { id: "filing-list-read", prompt: "what's on my comfort shows list?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Kaguya"] } },
+  { id: "filing-private", prompt: "I don't want anyone seeing Dandadan on my AniList, hide it from my profile", idealCalls: 1,
+    expect: { changes: [{ anime: "Dandadan", private: true }] } },
+  { id: "filing-rewatches", prompt: "I've rewatched Bocchi the Rock three times now, can you record that?", idealCalls: 1,
+    expect: { changes: [{ anime: "Bocchi the Rock!", rewatches: 3, status: "COMPLETED" }] } },
+  { id: "read-own-genre", prompt: "which romance anime have I finished?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Kaguya"] } },
+
+  // Comparing with a friend. Mika is in test/fixtures/persona.ts.
+  { id: "compare-friend-loves", prompt: "what does my friend Mika love that I haven't watched?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Mushoku Tensei", "Chainsaw Man"] } },
+  { id: "compare-disagree", prompt: "which show do Mika and I disagree about the most?", idealCalls: 1,
+    expect: { readOnly: true, tools: ["search_my_list"], mentions: ["Frieren"] } },
 ];

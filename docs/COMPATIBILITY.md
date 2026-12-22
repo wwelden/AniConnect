@@ -17,7 +17,7 @@ Run `bun run smoke:clients` for the local Codex and Claude Code checks with temp
 Use a test account for writes. Record the client version, transport and failures without including account data or credentials.
 
 1. Connect from a clean client profile. For HTTP, complete OAuth and verify that reconnecting works.
-2. List tools and check for all 13, subject to client restrictions. Ask for the current watch list.
+2. List tools and check for all 14, subject to client restrictions. Ask for the current watch list.
 3. For clients with writes, record a test entry's initial progress. Advance it one episode, then undo and verify the original progress.
 4. Ask to remove a test entry. Decline the dialog or stop after the preview. Verify the entry remains. Confirm that the client asks for clarification for a genuinely ambiguous title.
 5. Start a fresh session and repeat the read. Record unsupported operations separately from failures.

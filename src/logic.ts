@@ -372,7 +372,7 @@ export function releaseYear(media: Pick<Media, "seasonYear" | "startDate" | "typ
 
 export function describeEntry(
   media: Media,
-  entry: Pick<ListEntry, "status" | "progress" | "displayScore" | "progressVolumes"> | null,
+  entry: Pick<ListEntry, "status" | "progress" | "displayScore" | "progressVolumes" | "repeat" | "private"> | null,
   viewer: { scoreFormat: ScoreFormat; titleLanguage: TitleLanguage },
 ): string {
   const count = total(media) ?? "?";
@@ -380,5 +380,6 @@ export function describeEntry(
   const head = `[${media.id}] ${displayTitle(media.title, viewer.titleLanguage)}${meta ? ` (${meta})` : ""}`;
   if (!entry) return `${head}: not on your list, ${count} ${unit(media)}`;
   const volumes = entry.progressVolumes ? `, volume ${entry.progressVolumes}/${media.volumes ?? "?"}` : "";
-  return `${head}: ${statusLabel(entry.status, media)}, ${entry.progress}/${count} ${unit(media)}${volumes}, ${formatScore(entry.displayScore, viewer.scoreFormat)}`;
+  const again = entry.repeat ? `, ${typeOf(media) === "MANGA" ? "reread" : "rewatched"} ${entry.repeat === 1 ? "once" : `${entry.repeat} times`}` : "";
+  return `${head}: ${statusLabel(entry.status, media)}, ${entry.progress}/${count} ${unit(media)}${volumes}, ${formatScore(entry.displayScore, viewer.scoreFormat)}${again}${entry.private ? ", private" : ""}`;
 }

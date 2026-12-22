@@ -8013,6 +8013,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 98,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Death Game",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 90,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 85,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 84,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Urban Fantasy",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 78,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -9738,6 +9810,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 100,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Virtual World",
+    "rank": 84,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Love Triangle",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Harem",
+    "rank": 66,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -10102,6 +10246,78 @@
     "type": "STREAMING",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 98,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 91,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Battle Royale",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Guns",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Death Game",
+    "rank": 71,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -12153,6 +12369,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 97,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 90,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 85,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Slapstick",
+    "rank": 82,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Anti-Hero",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Survival",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -13345,6 +13633,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Artificial Intelligence",
+    "rank": 100,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 96,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Augmented Reality",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 84,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Virtual World",
+    "rank": 83,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Urban",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Memory Manipulation",
+    "rank": 76,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -14251,6 +14611,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 82,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Harem",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 69,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Gods",
+    "rank": 68,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 67,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Afterlife",
+    "rank": 67,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Anti-Hero",
+    "rank": 66,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -14845,6 +15277,78 @@
     "type": "STREAMING",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 98,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 90,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 82,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Anti-Hero",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Slapstick",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 71,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 66,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -15739,6 +16243,78 @@
     "type": "SOCIAL",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Demons",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Afterlife",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Gods",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -16783,6 +17359,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 99,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 89,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Tragedy",
+    "rank": 89,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Swordplay",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Artificial Intelligence",
+    "rank": 85,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Memory Manipulation",
+    "rank": 84,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 83,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Time Skip",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -16897,6 +17545,78 @@
     "type": "INFO",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 96,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Guns",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Battle Royale",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 82,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Military",
+    "rank": 77,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Yandere",
+    "rank": 72,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Bisexual",
+    "rank": 72,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Tomboy",
+    "rank": 68,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -19091,6 +19811,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Satire",
+    "rank": 96,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 91,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chimera",
+    "rank": 77,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Anti-Hero",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "War",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -19647,6 +20439,36 @@
   "siteUrl": "https://anilist.co/anime/104437",
   "nextAiringEpisode": null,
   "externalLinks": [],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Drugs",
+    "rank": 20,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 13,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chibi",
+    "rank": 10,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -21596,6 +22418,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 98,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "War",
+    "rank": 97,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 89,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Memory Manipulation",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Artificial Intelligence",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 84,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Terrorism",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Conspiracy",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -23236,6 +24130,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 98,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 96,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "War",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Artificial Intelligence",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 90,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 85,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 83,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 77,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -23340,6 +24306,78 @@
     "type": "STREAMING",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Episodic",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Reincarnation",
+    "rank": 91,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Shapeshifting",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Kingdom Management",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Agriculture",
+    "rank": 83,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Femboy",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Agender",
+    "rank": 78,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -24425,6 +25463,78 @@
     "type": "STREAMING",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 97,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Death Game",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Survival",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 67,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Philosophy",
+    "rank": 62,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -27121,6 +28231,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 96,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Anti-Hero",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Slapstick",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Arranged Marriage",
+    "rank": 86,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 82,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Alternate Universe",
+    "rank": 78,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Gods",
+    "rank": 78,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -27986,6 +29168,78 @@
     "type": "STREAMING",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Virtual World",
+    "rank": 91,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Death Game",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Survival",
+    "rank": 63,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Dungeon",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 56,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Medieval",
+    "rank": 20,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -30170,6 +31424,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Female Protagonist",
+    "rank": 94,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 91,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Slapstick",
+    "rank": 81,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 76,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Witch",
+    "rank": 76,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Travel",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Rural",
+    "rank": 69,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -30700,6 +32026,22 @@
   "siteUrl": "https://anilist.co/anime/151640",
   "nextAiringEpisode": null,
   "externalLinks": [],
+  "tags": [
+   {
+    "name": "Isekai",
+    "rank": 10,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chibi",
+    "rank": 10,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -31254,6 +32596,43 @@
     "type": "SOCIAL",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Female Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Urban Fantasy",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 73,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Heterosexual",
+    "rank": 40,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -34613,6 +35992,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Guns",
+    "rank": 97,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Video Games",
+    "rank": 93,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Battle Royale",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 87,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Virtual World",
+    "rank": 65,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Military",
+    "rank": 46,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "LGBTQ+ Themes",
+    "rank": 40,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Tomboy",
+    "rank": 40,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Cute Girls Doing Cute Things",
+    "rank": 30,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 26,
+    "isAdult": false,
+    "isMediaSpoiler": true,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -37303,6 +38754,78 @@
     "isDisabled": false
    }
   ],
+  "tags": [
+   {
+    "name": "Slapstick",
+    "rank": 100,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 92,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 83,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 80,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Satire",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Ensemble Cast",
+    "rank": 70,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Gods",
+    "rank": 65,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Medieval",
+    "rank": 65,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   }
+  ],
   "relations": {
    "edges": [
     {
@@ -39000,6 +40523,78 @@
     "type": "SOCIAL",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Satire",
+    "rank": 100,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Parody",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Isekai",
+    "rank": 88,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Female Cast",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Magic",
+    "rank": 76,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Medieval",
+    "rank": 75,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Demons",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Afterlife",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": true
+   },
+   {
+    "name": "Chuunibyou",
+    "rank": 60,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Male Protagonist",
+    "rank": 50,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {
@@ -41582,6 +43177,57 @@
     "type": "INFO",
     "notes": null,
     "isDisabled": false
+   }
+  ],
+  "tags": [
+   {
+    "name": "Full CGI",
+    "rank": 95,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Swordplay",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Female Protagonist",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Virtual World",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Rural",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Primarily Teen Cast",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
+   },
+   {
+    "name": "Medieval",
+    "rank": 79,
+    "isAdult": false,
+    "isMediaSpoiler": false,
+    "isGeneralSpoiler": false
    }
   ],
   "relations": {

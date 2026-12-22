@@ -100,6 +100,12 @@ function checkChange(want: Change, got: ShowChange | undefined): string | null {
       return `${title} ${field} ${shownDate(got.after[field]) || "none"}, wanted ${want_}`;
     }
   }
+  if (want.private !== undefined && (got.after.private ?? false) !== want.private)
+    return `${title} is ${got.after.private ? "private" : "not private"}, wanted ${want.private ? "private" : "not private"}`;
+  if (want.onLists && customLists(got.after) !== JSON.stringify([...want.onLists].sort()))
+    return `${title} is on custom lists ${customLists(got.after)}, wanted ${JSON.stringify([...want.onLists].sort())}`;
+  if (want.rewatches !== undefined && (got.after.repeat ?? 0) !== want.rewatches)
+    return `${title} rewatched ${got.after.repeat ?? 0} times, wanted ${want.rewatches}`;
   const note = got.after.notes ?? "";
   const missing = (want.noteHas ?? []).filter((w) => !note.toLowerCase().includes(w.toLowerCase()));
   if (missing.length) return `${title} note "${note}" lacks ${missing.join(", ")}`;

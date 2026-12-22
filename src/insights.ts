@@ -1,25 +1,9 @@
-import { checkTags } from "./browse";
-import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
-import { describeEntry, displayTitle, statusLabel } from "./logic";
+import { maybePrivate, typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
+import { describeEntry, displayTitle, releaseYear, statusLabel, total } from "./logic";
+import { tasteOf } from "./taste";
 import { aboutLines } from "./whatsnext";
 
-function tastes(entries: ListItem[]) {
-  const genres = new Map<string, { count: number; weight: number }>();
-  for (const e of entries) {
-    if (e.status === "PLANNING") continue;
-    // A high rating is stronger evidence than an unrated finish. Penalize drops and low scores.
-    const weight = e.status === "DROPPED" ? -2 : e.score ? e.score - 6 : e.status === "COMPLETED" ? 1 : 0.5;
-    for (const genre of e.media.genres ?? []) {
-      const g = genres.get(genre) ?? { count: 0, weight: 0 };
-      genres.set(genre, { count: g.count + 1, weight: g.weight + weight });
-    }
-  }
-  return [...genres]
-    .map(([genre, g]) => ({ genre, count: g.count, affinity: g.weight / Math.sqrt(g.count + 2) }))
-    .sort((a, b) => b.affinity - a.affinity || a.genre.localeCompare(b.genre));
-}
-
-export function report(entries: ListItem[], viewer: Viewer, type: MediaType, year?: number, mode?: "stats" | "taste") {
+export function report(entries: ListItem[], viewer: Viewer, type: MediaType, year?: number) {
   const rows = year ? entries.filter((e) => e.completedAt?.year === year) : entries;
   const label = type === "MANGA" ? "manga" : "anime";
   const lines = [
@@ -28,32 +12,22 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
       : `Your ${label} list · ${rows.length} titles`,
   ];
   if (!rows.length) return lines.join("\n");
-  if (mode === "taste") {
-    const profile = tastes(rows);
-    if (!profile.length) return "No genre history yet. Rate or start a title to build your taste profile.";
-    lines.push("Genre preferences based on your ratings, list status and drops:");
-    for (const { genre, count, affinity } of profile.slice(0, 20)) {
-      const sample = rows.filter((e) => e.status !== "PLANNING" && e.media.genres?.includes(genre));
-      const ratings = sample.filter((e) => e.score > 0);
-      const mean = ratings.length
-        ? (ratings.reduce((n, e) => n + e.score, 0) / ratings.length).toFixed(1) + "/10"
-        : "unrated";
-      lines.push(
-        `${genre} · ${affinity > 0 ? "positive" : affinity < 0 ? "negative" : "neutral"} · ${count} sampled, ${ratings.length} rated (${mean}), ${sample.filter((e) => e.status === "DROPPED").length} dropped`,
-      );
-    }
-    return lines.join("\n");
-  }
   const counts = new Map<string, number>();
   for (const e of rows) {
     const key = year ? (e.media.format ?? "Unknown format") : statusLabel(e.status, e.media);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   lines.push([...counts].map(([k, n]) => `${k} ${n}`).join(" · "));
-  const progress = rows.reduce((n, e) => n + e.progress, 0);
-  const minutes = rows.reduce((n, e) => n + e.progress * (e.media.duration ?? 0), 0);
+  // A recap counts each title once: AniList doesn't say when it was rewatched.
+  const again = (e: ListItem) => (year ? 0 : rewatched(e));
+  const units = rows.reduce((n, e) => n + e.progress + again(e), 0);
+  // While a rewatch is under way, the entry's own progress is the repeat, and the first run is in `again`.
+  const repeats = rows.reduce((n, e) => n + (e.status === "REPEATING" && !year ? again(e) - (total(e.media) ?? 0) + e.progress : again(e)), 0);
+  const minutes = rows.reduce((n, e) => n + (e.progress + again(e)) * (e.media.duration ?? 0), 0);
   lines.push(
-    `Current progress across these titles: ${progress} ${type === "MANGA" ? "chapters" : "episodes, ~" + (minutes / 60).toFixed(1) + " hours where runtime is known"}.`,
+    type === "MANGA"
+      ? `Read: ${units} chapters${repeats ? `, ${repeats} of them rereads` : ""}.`
+      : `Watched: ${units} episodes${repeats ? `, ${repeats} of them rewatches` : ""}, ~${(minutes / 60).toFixed(1)} hours where runtime is known.`,
   );
   const rated = rows.filter((e) => e.score > 0).sort((a, b) => b.score - a.score);
   if (rated.length) {
@@ -75,10 +49,10 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
           .join(", "),
     );
   } else lines.push("No ratings yet.");
-  const profile = tastes(rows);
+  const { genres } = tasteOf(rows);
   for (const [name, matches] of [
-    ["Strongest genres", profile.filter((g) => g.affinity > 0)],
-    ["Lower affinity", profile.filter((g) => g.affinity < 0).reverse()],
+    ["Strongest genres", genres.filter((g) => g.value > 0)],
+    ["Lower affinity", genres.filter((g) => g.value < 0).reverse()],
   ] as const) {
     if (matches.length)
       lines.push(
@@ -86,21 +60,54 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
           " (titles): " +
           matches
             .slice(0, 5)
-            .map((g) => `${g.genre} (${g.count})`)
+            .map((g) => `${g.name} (${g.count})`)
             .join(", "),
       );
   }
   return lines.join("\n");
 }
 
+/**
+ * Episodes (a manga's chapters) seen besides the entry's own progress: a full run for each
+ * rewatch, and while one is under way, for the first time through too.
+ */
+function rewatched(e: ListItem): number {
+  const runs = (e.repeat ?? 0) + (e.status === "REPEATING" ? 1 : 0);
+  return runs * (total(e.media) ?? (e.status === "COMPLETED" ? e.progress : 0));
+}
+
+/** Ratings two people share before how alike they are is worth a number. */
+const ENOUGH_SHARED = 5;
+/** Points out of 10 between two ratings that make a disagreement. */
+const DISAGREEMENT = 2;
+/** What someone gives a title they'd recommend. */
+const LOVED_SCORE = 8;
+
+/** How far two people's ratings rise and fall together, -1 to 1; undefined when either rates everything alike. */
+function correlation(pairs: [number, number][]): number | undefined {
+  const mean = (i: 0 | 1) => pairs.reduce((n, p) => n + p[i], 0) / pairs.length;
+  const [a, b] = [mean(0), mean(1)];
+  const sum = (f: (p: [number, number]) => number) => pairs.reduce((n, p) => n + f(p), 0);
+  const spread = Math.sqrt(sum((p) => (p[0] - a) ** 2) * sum((p) => (p[1] - b) ** 2));
+  return spread > 1e-9 ? sum((p) => (p[0] - a) * (p[1] - b)) / spread : undefined;
+}
+
+function alike(r: number): string {
+  if (r >= 0.6) return "you like the same things";
+  if (r >= 0.3) return "you mostly agree";
+  if (r > -0.2) return "what one of you likes says little about the other";
+  return "you tend to like opposite things";
+}
+
 export async function compare(client: AniListClient, viewer: Viewer, type: MediaType, username: string) {
   const [mine, theirs] = await Promise.all([client.getMyList(undefined, type), client.comparisonList(username, type)]);
   const common = mine.filter(
-    (e) => !e.private && theirs.has(e.media.id) && (viewer.displayAdultContent || !e.media.isAdult),
+    (e) => !maybePrivate(e) && theirs.has(e.media.id) && (viewer.displayAdultContent || !e.media.isAdult),
   );
   const planned = common.filter((e) => e.status === "PLANNING" && theirs.get(e.media.id)!.status === "PLANNING");
   const scored = common.filter((e) => e.score && theirs.get(e.media.id)!.score);
   const gap = (e: ListItem) => Math.abs(e.score - theirs.get(e.media.id)!.score);
+  const shared = (e: ListItem) => theirs.get(e.media.id)!;
   const names = (list: ListItem[]) =>
     list
       .slice(0, 10)
@@ -111,85 +118,36 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
     lines.push(
       `Mean rating difference: ${(scored.reduce((n, e) => n + gap(e), 0) / scored.length).toFixed(2)}/10 across ${scored.length} shared ratings.`,
     );
-    const liked = scored.filter((e) => Math.min(e.score, theirs.get(e.media.id)!.score) >= 8);
-    if (liked.length) lines.push("Both rated 8 or higher: " + names(liked));
+    const r = scored.length >= ENOUGH_SHARED ? correlation(scored.map((e) => [e.score, shared(e).score])) : undefined;
+    if (r !== undefined) lines.push(`How alike: ${alike(r)} (your ratings correlate ${r.toFixed(2)}, where 1 is in step and 0 unrelated).`);
+    const liked = scored
+      .filter((e) => Math.min(e.score, shared(e).score) >= LOVED_SCORE)
+      .sort((a, b) => b.score + shared(b).score - (a.score + shared(a).score));
+    if (liked.length) lines.push(`Both rated ${LOVED_SCORE} or higher: ${names(liked)}`);
+    const apart = scored.filter((e) => gap(e) >= DISAGREEMENT).sort((a, b) => gap(b) - gap(a));
+    if (apart.length) {
+      const each = apart.slice(0, 5).map((e) => `${displayTitle(e.media.title, viewer.titleLanguage)} (you ${e.score}, them ${shared(e).score})`);
+      lines.push(`Biggest disagreements: ${each.join(", ")}`);
+    }
   } else lines.push("No shared ratings yet.");
   lines.push(`Both planning (${planned.length}): ${names(planned) || "none"}`);
-  return lines.join("\n");
-}
-
-export async function picks(
-  client: AniListClient,
-  viewer: Viewer,
-  type: MediaType,
-  limit: number,
-  genres?: string[],
-  exclude?: { genres: string[]; tags: string[] },
-) {
-  const list = await client.getMyList(undefined, type);
-  const profile = tastes(list);
-  const known = new Map(list.map((e) => [e.media.id, e.status]));
-  const favorite = profile.find((g) => g.affinity > 0 && !exclude?.genres.includes(g.genre));
-  const candidates = new Map<number, Media>();
-  // At most two pages, independent of library size. Include a broader pool for variety.
-  const filters = genres ? [genres] : favorite ? [[favorite.genre], undefined] : [undefined];
-  let excludedTags = exclude?.tags.length ? exclude.tags : undefined;
-  for (const filter of filters) {
-    const knownTags = client.cachedTags();
-    if (knownTags && excludedTags) excludedTags = checkTags(excludedTags, knownTags, viewer.displayAdultContent);
-    const page = await client.browseAnime(
-      {
-        type,
-        genres: filter,
-        sort: "POPULARITY_DESC",
-        onList: false,
-        excludeGenres: exclude?.genres.length ? exclude.genres : undefined,
-        excludeTags: excludedTags,
-        isAdult: viewer.displayAdultContent ? undefined : false,
-      },
-      50,
-      1,
-      !!excludedTags && !knownTags,
-    );
-    if (page.tags && excludedTags) excludedTags = checkTags(excludedTags, page.tags, viewer.displayAdultContent);
-    for (const m of page.media) {
-      if (known.has(m.id) || m.mediaListEntry || m.status === "NOT_YET_RELEASED" || m.status === "CANCELLED") continue;
-      if (
-        m.relations?.edges.some(
-          (e) =>
-            e.relationType === "PREQUEL" &&
-            e.node.type === type &&
-            !["COMPLETED", "REPEATING"].includes(known.get(e.node.id) ?? ""),
-        )
-      )
-        continue;
-      candidates.set(m.id, m);
+  // What they loved that the user hasn't started: the ones worth asking them about.
+  const statusOf = new Map(mine.map((e) => [e.media.id, e.status]));
+  const hidden = new Set(mine.filter(maybePrivate).map((e) => e.media.id));
+  const loved = [...theirs.values()]
+    .filter((t) => t.media && t.score >= LOVED_SCORE && (viewer.displayAdultContent || !t.media.isAdult))
+    .filter((t) => !hidden.has(t.mediaId) && (statusOf.get(t.mediaId) ?? "PLANNING") === "PLANNING")
+    .sort((a, b) => b.score - a.score || (b.media!.averageScore ?? 0) - (a.media!.averageScore ?? 0) || a.mediaId - b.mediaId);
+  if (loved.length) {
+    const verb = type === "MANGA" ? "read" : "seen";
+    lines.push(`${username} rated ${LOVED_SCORE} or higher and you haven't ${verb} (${loved.length}${loved.length > 10 ? ", the top 10" : ""}):`);
+    for (const t of loved.slice(0, 10)) {
+      const m = t.media!;
+      const about = [m.format, releaseYear(m)].filter(Boolean).join(", ");
+      lines.push(`- [${m.id}] ${displayTitle(m.title, viewer.titleLanguage)}${about ? ` (${about})` : ""}: they gave ${t.score}/10${statusOf.has(t.mediaId) ? ", on your plan to " + (type === "MANGA" ? "read" : "watch") : ""}`);
     }
   }
-  const ranked = [...candidates.values()]
-    .map((m) => {
-      const matches = profile.filter((g) => m.genres?.includes(g.genre));
-      const score =
-        matches.reduce((n, g) => n + g.affinity, 0) / Math.sqrt(m.genres?.length || 1) +
-        ((m.averageScore ?? 60) - 60) / 15;
-      const reason = matches
-        .filter((g) => g.affinity > 0)
-        .slice(0, 2)
-        .map((g) => g.genre)
-        .join(" and ");
-      return {
-        score,
-        line: `${describeEntry(m, null, viewer)} · ${reason ? "matches your taste for " + reason : "popular discovery"}${m.averageScore ? ", AniList " + m.averageScore + "%" : ""}`,
-      };
-    })
-    .sort((a, b) => b.score - a.score);
-  if (!ranked.length) return "No new matches in the sampled titles. Try different genres.";
-  return [
-    favorite
-      ? "Picks based on your ratings, progress and drops:"
-      : "Popular picks adjusted for available taste history:",
-    ...ranked.slice(0, limit).map((r) => r.line),
-  ].join("\n");
+  return lines.join("\n");
 }
 
 export async function reading(client: AniListClient, viewer: Viewer, show?: Media, all = false) {
@@ -233,29 +191,49 @@ export async function reading(client: AniListClient, viewer: Viewer, show?: Medi
   return lines.join("\n") || "No manga in progress or planned, and no unread sequels found.";
 }
 
-/** Follow only explicit same-medium continuity. Topologically order it with release dates breaking ties. */
+/** Titles, and rounds of requests, a franchise's order goes through at most. */
+const FRANCHISE_TITLES = 50;
+const FRANCHISE_ROUNDS = 8;
+
+/**
+ * Follow only explicit same-medium continuity. Topologically order it with release dates breaking
+ * ties. Each request reads two steps out from the titles at the edge (see getRelated), and a seed
+ * that came with its relations is a step already taken, so most franchises take one or two.
+ */
 export async function franchise(client: AniListClient, viewer: Viewer, seed: Media) {
   const nodes = new Map<number, Media>();
-  const pending = new Set([seed.id]);
+  const pending = new Set<number>();
   const visited = new Set<number>();
   const before = new Map<number, Set<number>>();
-  for (let round = 0; round < 8 && pending.size && nodes.size < 50; round++) {
-    const batch = [...pending].slice(0, 50 - nodes.size);
+  /** The title's own prequels and sequels, of the same medium. */
+  const links = (m: Media) =>
+    (m.relations?.edges ?? []).filter((e) => e.node.type === typeOf(seed) && (e.relationType === "SEQUEL" || e.relationType === "PREQUEL"));
+  /** Adds a title whose relations are known, and queues the ones it leads to. */
+  const add = (m: Media) => {
+    if (nodes.has(m.id) || nodes.size >= FRANCHISE_TITLES) return;
+    pending.delete(m.id);
+    visited.add(m.id);
+    if (m.isAdult && !viewer.displayAdultContent && !m.mediaListEntry && m.id !== seed.id) return;
+    nodes.set(m.id, m);
+    for (const { relationType, node } of links(m)) {
+      if (!visited.has(node.id)) pending.add(node.id);
+      const [first, second] = relationType === "SEQUEL" ? [m.id, node.id] : [node.id, m.id];
+      if (!before.has(second)) before.set(second, new Set());
+      before.get(second)!.add(first);
+    }
+  };
+  if (seed.relations) add(seed);
+  else pending.add(seed.id);
+  for (let round = 0; round < FRANCHISE_ROUNDS && pending.size && nodes.size < FRANCHISE_TITLES; round++) {
+    const batch = [...pending].slice(0, FRANCHISE_TITLES - nodes.size);
     for (const id of batch) {
       pending.delete(id);
       visited.add(id);
     }
-    for (const m of await client.getMany(batch)) {
-      if (m.isAdult && !viewer.displayAdultContent && !m.mediaListEntry && m.id !== seed.id) continue;
-      nodes.set(m.id, m);
-      for (const { relationType: r, node } of m.relations?.edges ?? []) {
-        if (node.type !== typeOf(seed) || (r !== "SEQUEL" && r !== "PREQUEL")) continue;
-        if (!visited.has(node.id)) pending.add(node.id);
-        const [first, second] = r === "SEQUEL" ? [m.id, node.id] : [node.id, m.id];
-        if (!before.has(second)) before.set(second, new Set());
-        before.get(second)!.add(first);
-      }
-    }
+    const fetched = await client.getRelated(batch);
+    for (const m of fetched) add(m);
+    // Its neighbors come in full too, with relations of their own.
+    for (const m of fetched) if (nodes.has(m.id)) for (const { node } of links(m)) add(node as Media);
   }
   const date = (m: Media) =>
     (m.startDate?.year ?? 9999) * 10000 + (m.startDate?.month ?? 0) * 100 + (m.startDate?.day ?? 0);
