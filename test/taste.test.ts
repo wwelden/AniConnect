@@ -87,6 +87,12 @@ describe("personalized picks", () => {
     expect([...fake.unmodeled]).toEqual([]);
   });
 
+  test("take notOnMyList, which they always are, as asking for the same thing", async () => {
+    const plain = await call("search_anime", { personalized: true });
+    expect(await call("search_anime", { personalized: true, notOnMyList: true })).toEqual(plain);
+    expect((await call("search_anime", { personalized: true, year: 2020 })).text).toContain("call again without `year`");
+  });
+
   test("are shows to start: nothing listed, no later seasons, no extras of listed shows, one of each franchise", async () => {
     const picked = ids((await call("search_anime", { personalized: true, limit: 25 })).text);
     expect(picked.length).toBeGreaterThan(4);

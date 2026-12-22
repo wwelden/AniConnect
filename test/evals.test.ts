@@ -40,6 +40,9 @@ function applyChanges(changes: Change[]) {
       ...(c.startedAt !== undefined && { startedAt: date(c.startedAt) }),
       ...(c.completedAt !== undefined && { completedAt: date(c.completedAt) }),
       ...(c.noteHas && { notes: c.noteHas.join(" ") }),
+      ...(c.private !== undefined && { private: c.private }),
+      ...(c.onLists && { customLists: c.onLists }),
+      ...(c.rewatches !== undefined && { repeat: c.rewatches }),
     });
   }
   const after = fake.exportState();
@@ -113,6 +116,15 @@ describe("eval cases", () => {
     const c = CASES.find((x) => x.id === "rate-simple")!;
     const changed = applyChanges([{ anime: "Bocchi the Rock!", score: 9, favorite: true }]);
     expect(gradeCase(c, changed, "Done.")).toBe('"Bocchi the Rock!" was made a favorite too');
+  });
+
+  test("custom lists, private entries and rewatch counts are graded by what they end up as", () => {
+    const graded = (id: string, change: Change) => gradeCase(CASES.find((x) => x.id === id)!, applyChanges([change]), "Done.");
+    const bocchi = "Bocchi the Rock!";
+    expect(graded("filing-list-add", { anime: bocchi, onLists: ["Watch With Sam"] })).toContain('wanted ["Comfort Shows"]');
+    expect(graded("filing-list-add", { anime: bocchi, onLists: ["Comfort Shows", "Watch With Sam"] })).toContain('wanted ["Comfort Shows"]');
+    expect(graded("filing-rewatches", { anime: bocchi, rewatches: 1 })).toContain("rewatched 1 times, wanted 3");
+    expect(graded("filing-private", { anime: "Dandadan", progress: 8 })).toContain("is not private, wanted private");
   });
 
   test("an unexpected extra change fails", () => {

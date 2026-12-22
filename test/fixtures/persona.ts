@@ -46,6 +46,23 @@ export const MANGA_PERSONA: SeedEntry[] = [
   { anime: "Oyasumi Punpun", status: "PLANNING" },
 ];
 
+/** The persona's own AniList custom lists, by name. */
+export const CUSTOM_LISTS = { ANIME: ["Comfort Shows", "Watch With Sam"], MANGA: [] };
+
+/** The show on "Comfort Shows" to begin with. */
+export const ON_COMFORT_SHOWS = "Kaguya-sama wa Kokurasetai: Tensaitachi no Renai Zunousen";
+
+/** A friend's list: shares some shows with the persona, and loves two the persona hasn't seen. */
+export const MIKA: SeedEntry[] = [
+  { anime: "Sousou no Frieren", status: "COMPLETED", score: 6 },
+  { anime: "Jujutsu Kaisen", status: "COMPLETED", score: 8 },
+  { anime: "Shingeki no Kyojin", status: "COMPLETED", score: 9 },
+  { anime: "SPY×FAMILY", status: "COMPLETED", score: 7 },
+  { anime: "Mushoku Tensei: Isekai Ittara Honki Dasu", status: "COMPLETED", score: 9.5 },
+  { anime: "Chainsaw Man", status: "COMPLETED", score: 9 },
+  { anime: "Haikyuu!!", status: "PLANNING" },
+];
+
 /** The persona's AniList favorites, in their profile order: season 1 of each (exact romaji titles). */
 export const PERSONA_FAVORITES = ["Shingeki no Kyojin", "Mob Psycho 100"];
 

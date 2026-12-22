@@ -160,6 +160,8 @@ For several shows in one request, or several changes to one show ("finished Frie
 
 The user's AniList favorites (the shows on their profile, kept apart from the list) change with set_favorite, alongside any other change in the same request ("finished Frieren, 10/10, it's a new favorite" is update_shows and set_favorite), and are read with search_my_list and favorites: true.
 
+Casts, voice actors, staff, studios and reviews are in look_up. The user's own custom lists, whether an entry is private, and how many times it was rewatched change with update_shows, and search_my_list filters by them.
+
 To take back a change (the user says "undo that" or that you got it wrong), call undo rather than writing the old values back: it restores the entry exactly, dates and all.
 
 To add many shows (an import from a spreadsheet or another site), use update_shows with addOnly, so shows already on the list are never changed, and call it with dryRun first to check what each name matches. In a call about several shows, names that need a choice come back with their candidates while the rest are saved: ask the user about them together.
@@ -1022,7 +1024,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       if (args.formats?.some(f => (MANGA_FORMATS as readonly string[]).includes(f) !== manga))
         throw new Error("Choose formats matching the requested type. Use type manga for MANGA, ONE_SHOT or NOVEL.");
       if (args.personalized) {
-        onlyWith(args, ["personalized", "type", "genres", "exclude", "limit"], "Personalized search");
+        // Picks are never on the user's list, so asking for that too changes nothing.
+        onlyWith({ ...args, notOnMyList: undefined }, ["personalized", "type", "genres", "exclude", "limit"], "Personalized search");
         return text(await picks(client, await client.getViewer(), kind, args.limit ?? 10, args.genres, splitGenres(args.exclude, GENRES)));
       }
       if (airing !== undefined) return airingCalendar({ ...args, airing });

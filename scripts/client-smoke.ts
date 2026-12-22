@@ -52,7 +52,7 @@ ANILIST_URL = "${http.url}"
     const threadId = start.thread.id;
     const status = await rpc("mcpServerStatus/list", { threadId, serverName: "aniconnect" });
     const tools = Object.keys(status.data[0]?.tools ?? {});
-    if (tools.length !== 13) throw new Error("Codex discovery: " + JSON.stringify(status).slice(0, 300));
+    if (tools.length !== 14) throw new Error("Codex discovery: " + JSON.stringify(status).slice(0, 300));
     const call = async (tool: string, args: object, contains: string) => {
       const r = await rpc("mcpServer/tool/call", { threadId, server: "aniconnect", tool, arguments: args });
       if (r.isError || !JSON.stringify(r.content).includes(contains))
