@@ -153,6 +153,14 @@ describe("private", () => {
     expect(entry(FRIEREN)!.private).toBeFalsy();
   });
 
+  test("also when the save was about something else", async () => {
+    const { call, fake } = await silent(/SaveMediaListEntry/);
+    fake.entries.get(FRIEREN)!.private = true;
+    await call("rate_anime", { anime: "frieren", score: 10 });
+    expect((await call("search_my_list", { private: true })).text).toContain("[154587]");
+    expect((await call("undo")).isError).toBe(false);
+  });
+
   test("and says so when AniList won't tell", async () => {
     const { call } = await silent(/./);
     expect((await call("update_shows", { updates: [{ anime: "frieren", private: false, score: 10 }] })).text).toContain("AniList didn't say who can see it now");

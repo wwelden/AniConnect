@@ -45,7 +45,7 @@ export type Resolution =
       why: string;
       /** Every show that tied, when a plain name (no season named) left several equally likely; `candidates` may be cut short. */
       tied?: Media[];
-      /** With `tied`, the name as read. */
+      /** With `tied`, the name as read, when it said nothing of a part or a format either. */
       plain?: ParsedQuery;
     }
   | { kind: "none"; why: string; hidden?: boolean };
@@ -758,16 +758,17 @@ async function resolveParsed(
   const { planned, ...picked } = pick(query, intent, pool);
   let r: Resolution = picked;
   if (planned) r = (await nextPlanned(q, planned, source, fetched, language)) ?? r;
+  // A season, part or format named ("demon slayer movie") never means the whole show.
+  const plain = !Object.values(q.hint).some((h) => h !== undefined && h !== false);
   // Only asking about a show whose seasons tie, all watched or all left off: the furthest one says
   // what's next. Planned ones are in the order above.
-  if (r.kind === "ambiguous" && intent === "show" && r.tied) {
+  if (r.kind === "ambiguous" && intent === "show" && r.tied && plain) {
     const at = status(r.tied[0]!);
     const same = LEFT_BEHIND.has(at) && r.tied.every((m) => status(m) === at);
     const last = same ? furthest((await listedSeasons(r.tied, q, source))?.entries, at) : undefined;
     if (last) return last;
   }
-  if (r.kind !== "match") return r.kind === "ambiguous" && r.tied ? { ...r, plain: q } : r;
-  const plain = !Object.values(q.hint).some((h) => h !== undefined && h !== false);
+  if (r.kind !== "match") return r.kind === "ambiguous" && r.tied && plain ? { ...r, plain: q } : r;
   const kept = await keepNamedShow(query, q, intent, r, pool, source, fetched);
   if (kept.kind !== "match" || !plain) return kept;
   // The same when the first season won because its title is the name exactly.

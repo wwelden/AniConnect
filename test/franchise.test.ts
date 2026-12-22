@@ -230,6 +230,17 @@ describe("history of a show watched in seasons", () => {
     }
   });
 
+  test("a movie asked for is never answered with the whole show or a season", async () => {
+    fake.seed([{ anime: 178788, status: "COMPLETED" }]);
+    for (const tool of ["watch_history", "whats_next"]) {
+      const { text } = await call(tool, { anime: "demon slayer movie" });
+      expect(text).toContain("Ask the user which one they mean");
+      expect(text).toContain("[112151]");
+      expect(text).toContain("[178788]");
+      expect(text).not.toContain("[101922]");
+    }
+  });
+
   test("an arc told as a movie and as a series is those two, not the show", async () => {
     fake.entries.delete(101922);
     fake.entries.delete(166240);

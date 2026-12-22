@@ -1699,7 +1699,7 @@ export class AniListClient {
       }`,
       input,
     ).then(async ({ SaveMediaListEntry: saved }) => {
-      if (input.private === undefined || saved.private != null) return saved;
+      if (saved.private != null) return saved;
       // Who can see it is asked again before it's cached and kept for undo; the save itself stands either way.
       const again = await this.getMedia(input.mediaId).catch(() => null);
       return { ...saved, private: again?.mediaListEntry?.private ?? null };
