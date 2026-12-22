@@ -1358,7 +1358,7 @@ export class AniListClient {
     );
     return data.Page.characters.map((c) => ({
       ...c,
-      voiceActors: ((c.titles as CreditConnection)?.edges ?? []).flatMap((e) => e.voiceActors ?? []),
+      voiceActors: [c.titlesMine, c.titles].flatMap((t) => (t as CreditConnection)?.edges ?? []).flatMap((e) => e.voiceActors ?? []).filter(Boolean),
       appearances: readCredits(c, "titles", (e) => [e.characterRole?.toLowerCase() ?? null]),
     }));
   }

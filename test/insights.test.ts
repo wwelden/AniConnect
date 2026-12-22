@@ -73,6 +73,14 @@ describe("compared with someone else", () => {
     expect(line).toMatch(/\(you 3, them 9\), .*\(you 10, them 8\)$/);
   });
 
+  test("leaves out the user's private entries everywhere", async () => {
+    const { text } = await compare([{ anime: shows[0]!.id, status: "PLANNING" }], rated([9]), (f) => {
+      f.entries.get(shows[0]!.id)!.private = true;
+    });
+    expect(text).toContain("share 0 visible");
+    expect(text).not.toContain(`[${shows[0]!.id}]`);
+  });
+
   test("lists what they loved and the user hasn't started, planned ones marked", async () => {
     const mine: SeedEntry[] = [
       { anime: shows[0]!.id, status: "PLANNING" },

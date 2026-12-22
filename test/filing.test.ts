@@ -92,6 +92,14 @@ describe("custom lists", () => {
     expect(fake.writes).toEqual([]);
   });
 
+  test("a name that could be two of them changes neither", async () => {
+    const { update, fake } = await setup();
+    fake.customLists.ANIME = ["Watch-List", "Watch.List"];
+    expect((await update({ anime: "frieren", addToLists: ["watch list"] })).text).toContain("could be any of the user's custom anime lists Watch-List, Watch.List");
+    expect(fake.writes).toEqual([]);
+    expect((await update({ anime: "frieren", addToLists: ["watch.list"] })).text).toContain('on custom list "Watch.List"');
+  });
+
   test("the same list both ways is refused", async () => {
     const { update, fake } = await setup();
     expect((await update({ anime: "frieren", addToLists: ["Seasonal"], removeFromLists: ["seasonal"] })).text).toContain("in both addToLists and removeFromLists");
@@ -115,6 +123,14 @@ describe("private", () => {
     expect((await update({ anime: "frieren", private: false })).text).toContain("no longer private");
     await call("undo", {});
     expect(entry(FRIEREN)!.private).toBe(true);
+  });
+
+  test("says so when AniList answers without the change", async () => {
+    const { update, call, fake } = await setup();
+    const save = fake.save.bind(fake);
+    fake.save = (args) => save({ ...args, private: undefined });
+    expect((await update({ anime: "frieren", private: true, score: 10 })).text).toContain("AniList didn't make it private: other people can still see it");
+    expect((await call("add_to_list", { anime: "bocchi the rock", private: true })).text).toContain("AniList didn't make it private");
   });
 
   test("add_to_list adds a show hidden from the start", async () => {
@@ -149,6 +165,13 @@ describe("rewatches", () => {
     await update({ anime: "bocchi the rock", rewatches: 2 });
     expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2, startedAt: NO_DATE, completedAt: NO_DATE });
   });
+});
+
+test("a planned show with a rewatch count was finished too", async () => {
+  const { update, entry, fake } = await setup();
+  fake.seed([{ anime: BOCCHI, status: "PLANNING" }]);
+  await update({ anime: "bocchi the rock", rewatches: 2 });
+  expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2, startedAt: NO_DATE, completedAt: NO_DATE });
 });
 
 test("an import with a rewatch count is completed too, and says the count once", async () => {

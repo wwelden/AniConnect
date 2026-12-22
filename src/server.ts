@@ -66,6 +66,7 @@ import {
   candidateLabel,
   describeCandidates,
   listedSeasons,
+  wholeShow,
   MANGA_WORDS,
   matchScore,
   memo,
@@ -526,7 +527,13 @@ async function target(client: AniListClient, input: string | number, intent: Int
       }
     }
   }
+  const whole = (seasons: Media[]): Found => {
+    const titles = seasons.map((m) => displayTitle(m.title, titleLanguage)).join("; ");
+    return { media: seasons.at(-1)!, seasons, note: `Matched "${input}" to the ${seasons.length} entries of it on your list: ${titles}.\n` };
+  };
   if (r.kind === "match") {
+    const seasons = options.seasons && r.plain ? await wholeShow(r.media, source) : undefined;
+    if (seasons) return whole(seasons);
     return {
       media: r.media,
       note: `Matched "${input}" to ${displayTitle(r.media.title, titleLanguage)}: ${r.why}.\n`,
@@ -535,10 +542,7 @@ async function target(client: AniListClient, input: string | number, intent: Int
   }
   if (r.kind === "ambiguous") {
     const seasons = options.seasons && r.tied ? await listedSeasons(r.tied, source) : undefined;
-    if (seasons) {
-      const titles = seasons.map((m) => displayTitle(m.title, titleLanguage)).join("; ");
-      return { media: seasons.at(-1)!, seasons, note: `Matched "${input}" to the ${seasons.length} entries of it on your list: ${titles}.\n` };
-    }
+    if (seasons) return whole(seasons);
     options.metrics?.ambiguity();
     const picked = ask && (await pick(ask, r.why, r.candidates, titleLanguage));
     if (picked && "media" in picked) {
@@ -638,17 +642,22 @@ function customListsOf(entry: Pick<ListEntry, "customLists"> | null | undefined)
 function customListName(viewer: Viewer, type: MediaType, name: string): string {
   const lists = viewer.customLists[type];
   const loose = normalize(name);
-  const found =
-    lists.find((l) => l === name) ??
-    lists.find((l) => l.toLowerCase() === name.toLowerCase()) ??
-    lists.find((l) => loose !== "" && normalize(l) === loose);
-  if (found !== undefined) return found;
   const kind = type.toLowerCase();
+  for (const same of [(l: string) => l === name, (l: string) => l.toLowerCase() === name.toLowerCase(), (l: string) => loose !== "" && normalize(l) === loose]) {
+    const found = lists.filter(same);
+    if (found.length === 1) return found[0]!;
+    if (found.length) throw new Error(`"${name}" could be any of the user's custom ${kind} lists ${found.join(", ")}: pass the name exactly as it's written there.`);
+  }
   throw new UnknownCustomList(
     lists.length
       ? `No custom ${kind} list "${name}" on AniList. The user's are: ${lists.join(", ")}.`
       : `The user has no custom ${kind} lists on AniList. They're made in AniList's settings (Lists), which AniConnect can't do.`,
   );
+}
+
+/** Said when AniList saves an entry without the change of who can see it. */
+function privacyKept(saved: { private?: boolean | null }): string {
+  return saved.private ? "AniList didn't make it visible: it's still private" : "AniList didn't make it private: other people can still see it";
 }
 
 /** A custom list the user doesn't have, as far as the settings read say. */
@@ -1595,7 +1604,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         const saved = await client.saveEntry({ mediaId: media.id, ...plan, private: hide });
         journal.record("add_to_list", [change(media, null, saved)]);
         return text(
-          `${note}Added: ${entryThen(describeEntry(saved.media, saved, viewer), `${planDates(plan, viewer)}${completedNote(media, status, saved.progress)}`)}`,
+          `${note}Added: ${entryThen(describeEntry(saved.media, saved, viewer), `${planDates(plan, viewer)}${completedNote(media, status, saved.progress)}${hide !== undefined && hide !== Boolean(saved.private) ? ` ${privacyKept(saved)}.` : ""}`)}`,
         );
       });
     }),
@@ -1945,11 +1954,14 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     // Said with no status, for a show not on the list: one rewatched was finished some time ago,
     // so its dates stay unset; one only put on a custom list or hidden is planned, unless a date
     // the user gave says they finished or started it.
-    const bare = !entry && u.status === undefined && u.episodes === undefined && u.watched === undefined && u.volumes === undefined;
+    const unsaid = u.status === undefined && u.episodes === undefined && u.watched === undefined && u.volumes === undefined;
+    const bare = !entry && unsaid;
+    // The same for one still planned: a show rewatched twice isn't.
+    const plannedOnly = entry?.status === "PLANNING" && unsaid;
     const given = (date?: string) => date !== undefined && date !== "clear";
     const byDates: ListStatus = given(u.completedAt) ? "COMPLETED" : given(u.startedAt) ? "CURRENT" : "PLANNING";
     const implied: ListStatus | undefined =
-      bare && u.rewatches ? "COMPLETED" : bare && (setsLists || u.private) && (u.score === undefined || byDates !== "PLANNING") ? byDates : undefined;
+      (bare || plannedOnly) && u.rewatches ? "COMPLETED" : bare && (setsLists || u.private) && (u.score === undefined || byDates !== "PLANNING") ? byDates : undefined;
     let progress: number | undefined;
     let stepNote = "";
     if (u.watched !== undefined) {
@@ -2040,7 +2052,9 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       u.completedAt !== undefined && `finish date ${showDate(entry?.completedAt)} -> ${showDate(next.completedAt)}`,
       u.rewatches !== undefined && `${typeOf(media) === "MANGA" ? "rereads" : "rewatches"} ${entry?.repeat ?? 0} -> ${next.repeat ?? 0}`,
       u.private !== undefined &&
-        (Boolean(entry?.private) === Boolean(next.private) ? (next.private ? "already private" : "already not private") : next.private ? "now private" : "no longer private"),
+        (u.private !== Boolean(next.private)
+          ? privacyKept(next)
+          : Boolean(entry?.private) === Boolean(next.private) ? (next.private ? "already private" : "already not private") : next.private ? "now private" : "no longer private"),
       kept(add, true).length > 0 && `on custom list ${quoted(kept(add, true))}`,
       kept(remove, false).length > 0 && `off custom list ${quoted(kept(remove, false))}`,
       p.unhide && `shown under ${statusLabel(next.status ?? entry!.status, media)} again, as it was hidden there and is on no other list`,

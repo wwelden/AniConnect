@@ -9,7 +9,7 @@ import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, 
 import { checkTags } from "./browse";
 import { describeEntry, displayTitle, normalize } from "./logic";
 
-/** Where an average starts before the user's own ratings move it: about AniList's, out of 10. */
+/** Where the average that picks out loved shows starts before the user's ratings move it: about AniList's, out of 10. */
 const PRIOR_MEAN = 7;
 /** How many ratings that start counts for. */
 const PRIOR_RATINGS = 5;
@@ -42,11 +42,15 @@ export interface Taste {
   mean: number | null;
 }
 
-/** What each title says: how far above the user's average it is; undefined for one not started. */
-function evidence(entries: ListItem[]): { of: (e: ListItem) => number | undefined; rated: number; mean: number | null } {
+/**
+ * What each title says: how far above the user's average it is; undefined for one not started. For
+ * a taste that's their own average, so someone who rates everything alike likes nothing more. With
+ * `absolute`, it starts from AniList's, so a few high ratings are still shows they liked.
+ */
+function evidence(entries: ListItem[], absolute = false): { of: (e: ListItem) => number | undefined; rated: number; mean: number | null } {
   const scores = entries.filter((e) => e.score > 0 && e.status !== "PLANNING").map((e) => e.score);
   const sum = scores.reduce((n, s) => n + s, 0);
-  const center = (sum + PRIOR_MEAN * PRIOR_RATINGS) / (scores.length + PRIOR_RATINGS);
+  const center = absolute || !scores.length ? (sum + PRIOR_MEAN * PRIOR_RATINGS) / (scores.length + PRIOR_RATINGS) : sum / scores.length;
   // Finishing a show says something for someone who doesn't rate, and next to nothing beside ratings.
   const finish = (0.5 * PRIOR_RATINGS) / (PRIOR_RATINGS + scores.length);
   return {
@@ -135,6 +139,7 @@ export async function tasteReport(client: AniListClient, viewer: Viewer, type: M
   const least = common.filter((t) => t.value <= -ABOUT_AVERAGE).slice(-6).reverse();
   if (most.length) lines.push(`Tags you like most: ${names(most)}`);
   if (least.length) lines.push(`Tags you like least: ${names(least)}`);
+  if (!tags) lines.push("Tags are left out: AniList didn't answer for them. Try again in a minute.");
   return lines.join("\n");
 }
 
@@ -178,7 +183,7 @@ export function sameShow(a: Media, b: Media): boolean {
 
 /** The shows the user likes most, one of each franchise: their best rated, else the last they finished. */
 function bestLoved(entries: ListItem[]): { entry: ListItem; weight: number }[] {
-  const { of, rated } = evidence(entries);
+  const { of, rated } = evidence(entries, true);
   const finished = (e: ListItem) => (e.completedAt?.year ?? 0) * 10000 + (e.completedAt?.month ?? 0) * 100 + (e.completedAt?.day ?? 0);
   const liked = entries
     .filter((e) => e.status !== "DROPPED" && (of(e) ?? 0) > 0 && (!rated || e.score > 0))
@@ -340,8 +345,13 @@ export async function picks(
     );
   };
   const personal = loved.length > 0 || Boolean(favorite);
+  const missing = [
+    loved.length > 0 && !recommended && "what fans of their favorites recommend",
+    started && !tags && "their taste in tags",
+  ].filter(Boolean);
   return [
     personal ? "Picks based on your ratings, progress and drops, best first:" : "Popular picks, as there's no taste history to go on yet:",
     ...shown.map((c) => `${describeEntry(c.media, null, viewer)} · ${reason(c)}${c.media.averageScore ? `, AniList ${c.media.averageScore}%` : ""}`),
+    ...(missing.length ? [`Picked without ${missing.join(" or ")}: AniList didn't answer for ${missing.length > 1 ? "them" : "that"}. Try again in a minute for better picks.`] : []),
   ].join("\n");
 }

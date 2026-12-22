@@ -22,6 +22,13 @@ describe("taste", () => {
     expect(value(list, "Mecha")).toBeLessThan(-0.5);
   });
 
+  test("someone who rates everything alike likes nothing more, however high or low", () => {
+    for (const score of [9, 5]) {
+      const list = [...many(3, ["Drama"], score), ...many(2, ["Action"], score)];
+      expect(tasteOf(list).genres.map((g) => g.value)).toEqual([0, 0]);
+    }
+  });
+
   test("having more titles isn't liking them more", () => {
     const list = [...many(100, ["Comedy"], 8), ...many(10, ["Drama"], 9)];
     expect(value(list, "Drama")).toBeGreaterThan(value(list, "Comedy"));
@@ -165,6 +172,9 @@ describe("personalized picks", () => {
     const r = await (await connect(broken)).call("search_anime", { personalized: true });
     expect(r.isError).toBe(false);
     expect(ids(r.text).length).toBeGreaterThan(0);
+    // And says so.
+    expect(r.text).toContain("Picked without what fans of their favorites recommend");
+    expect((await call("search_anime", { personalized: true })).text).not.toContain("Picked without");
   });
 
   test("leave out adult shows unless the user's settings show them", async () => {

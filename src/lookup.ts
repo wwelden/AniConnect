@@ -101,7 +101,7 @@ export async function lookUpShow(client: AniListClient, viewer: Viewer, find: Sh
   if (reviews.length) {
     lines.push("Reviews, most upvoted first (their one-line summaries):");
     for (const r of reviews) {
-      lines.push(`- ${r.score ?? "?"}/100: ${(r.summary ?? "").replace(/\s+/g, " ").trim() || "no summary"} (${r.rating ?? 0} of ${r.ratingAmount ?? 0} found it helpful) ${r.siteUrl}`);
+      lines.push(`- ${r.score ?? "?"}/100: ${(r.summary ?? "").replace(/\s+/g, " ").trim() || "no summary"} (${r.rating ?? 0} of ${r.ratingAmount ?? 0} found it helpful)${r.siteUrl ? ` ${r.siteUrl}` : ""}`);
     }
     lines.push(...morePages(hasNextPage, page));
   } else lines.push(page > 1 ? "No more reviews." : "No reviews yet.");
@@ -228,7 +228,7 @@ function heading(d: Detail, facts: (string | false | null | undefined)[]): strin
   const { id, name } = toNamed(d);
   const native = name.native && name.native !== name.full ? ` (${name.native})` : "";
   const rest = [...facts, d.favourites ? `a favorite of ${d.favourites} users` : "", d.siteUrl].filter(Boolean).join(", ");
-  return `${name.full ?? name.native}${native} [${id}]: ${rest}`;
+  return `${name.full ?? name.native ?? "Unnamed"}${name.full ? native : ""} [${id}]${rest ? `: ${rest}` : ""}`;
 }
 
 function personLines(p: PersonDetail, viewer: Viewer, options: NameLookupOptions): string[] {

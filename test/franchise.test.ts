@@ -82,6 +82,42 @@ describe("what's next for a show watched in seasons", () => {
     expect(r.text).toContain("Hashira Training");
   });
 
+  test("also when season 1's title is the name exactly", async () => {
+    fake.seed([{ anime: "Shingeki no Kyojin", status: "COMPLETED" }, { anime: "Shingeki no Kyojin Season 2", status: "COMPLETED" }]);
+    const r = await call("whats_next", { anime: "Attack on Titan" });
+    expect(r.text).toContain("it's the latest season you've completed");
+    expect(r.text).toContain("Comes next: [99147] Attack on Titan Season 3");
+    // A season named is that one.
+    expect((await call("whats_next", { anime: "Attack on Titan season 1" })).text).toContain("[16498]");
+  });
+
+  test("and with a season planned that hasn't aired", async () => {
+    fake.seed([{ anime: "Sousou no Frieren", status: "COMPLETED" }, { anime: "Sousou no Frieren 2nd Season", status: "COMPLETED" }, { anime: "Sousou no Frieren 3rd Season", status: "PLANNING" }]);
+    const r = await call("whats_next", { anime: "frieren" });
+    expect(r.isError).toBe(false);
+  });
+
+  test("also when a later season is in another format", async () => {
+    const { catalog } = await import("./support/fake-anilist");
+    const last = catalog.find((m) => m.id === 142329)!;
+    for (const id of [112151, 145139, 166240]) fake.entries.delete(id);
+    fake.seedActivity([{ anime: 101922, status: "completed", at: "2024-05-01T10:00:00Z" }, { anime: 142329, status: "completed", at: "2024-06-01T10:00:00Z" }]);
+    last.format = "ONA";
+    try {
+      expect((await call("whats_next", { anime: "demon slayer" })).text).toContain("[142329]");
+      expect((await call("watch_history", { anime: "demon slayer" })).text.match(/: completed$/gm)).toHaveLength(2);
+    } finally {
+      last.format = "TV";
+    }
+  });
+
+  test("or when they're all on hold", async () => {
+    for (const e of fake.entries.values()) Object.assign(e, { status: "PAUSED", progress: 2 });
+    const r = await call("whats_next", { anime: "demon slayer" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("the latest of its seasons on your list with that status");
+  });
+
   test("asks when they are different shows", async () => {
     fake.seed([{ anime: "HUNTER×HUNTER", status: "COMPLETED" }, { anime: "HUNTER×HUNTER (2011)", status: "COMPLETED" }]);
     expect((await call("whats_next", { anime: "hunter x hunter" })).text).toContain("Ask the user which one they mean");
@@ -112,6 +148,21 @@ describe("history of a show watched in seasons", () => {
     expect(r.text.match(/: completed$/gm)).toHaveLength(3);
     expect(r.text).toContain("Mugen Train");
     expect(r.text).not.toContain("ONE PIECE");
+  });
+
+  test("a movie beside a single season is part of it", async () => {
+    for (const id of [142329, 145139, 166240]) fake.entries.delete(id);
+    const r = await call("watch_history", { anime: "demon slayer" });
+    expect(r.text).toContain("the 2 entries of it on your list");
+    expect(r.text).toContain("Mugen Train");
+    expect((await call("watch_history", { anime: "demon slayer mugen train" })).text.match(/: completed$/gm)).toHaveLength(1);
+  });
+
+  test("a season planned that hasn't aired doesn't make it a question", async () => {
+    fake.seed([{ anime: "Sousou no Frieren", status: "COMPLETED" }, { anime: "Sousou no Frieren 2nd Season", status: "COMPLETED" }, { anime: "Sousou no Frieren 3rd Season", status: "PLANNING" }]);
+    const r = await call("watch_history", { anime: "frieren" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("the 3 entries of it on your list");
   });
 
   test("a season named still means that one", async () => {

@@ -396,6 +396,8 @@ describe("tools", () => {
   });
 
   test("rate limits surface the retry delay once waiting hasn't helped", async () => {
+    // A still clock: the wait runs from the refusal, so a millisecond passing would shorten it.
+    await connect({ now: () => NOW });
     fake.rateLimited = true;
     const r = await call("search_anime", { query: "titan" });
     expect(r.isError).toBe(true);
@@ -405,6 +407,7 @@ describe("tools", () => {
   });
 
   test("a rate-limited request waits as AniList says and is sent again", async () => {
+    await connect({ now: () => NOW });
     await call("search_my_list", {}); // the viewer and list, so only the search is limited
     fake.rateLimited = true;
     onSleep = () => (fake.rateLimited = false);

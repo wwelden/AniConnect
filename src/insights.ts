@@ -133,9 +133,10 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
   lines.push(`Both planning (${planned.length}): ${names(planned) || "none"}`);
   // What they loved that the user hasn't started: the ones worth asking them about.
   const statusOf = new Map(mine.map((e) => [e.media.id, e.status]));
+  const hidden = new Set(mine.filter((e) => e.private).map((e) => e.media.id));
   const loved = [...theirs.values()]
     .filter((t) => t.media && t.score >= LOVED_SCORE && (viewer.displayAdultContent || !t.media.isAdult))
-    .filter((t) => (statusOf.get(t.mediaId) ?? "PLANNING") === "PLANNING")
+    .filter((t) => !hidden.has(t.mediaId) && (statusOf.get(t.mediaId) ?? "PLANNING") === "PLANNING")
     .sort((a, b) => b.score - a.score || (b.media!.averageScore ?? 0) - (a.media!.averageScore ?? 0) || a.mediaId - b.mediaId);
   if (loved.length) {
     const verb = type === "MANGA" ? "read" : "seen";

@@ -13,7 +13,7 @@ export interface Snapshot {
   completedAt: FuzzyDate;
   repeat: number;
   notes: string | null;
-  /** Kept so an entry that was removed comes back with its settings, though no tool changes these. */
+  /** The settings update_shows changes; also kept so an entry that was removed comes back with them. */
   private: boolean;
   hiddenFromStatusLists: boolean;
   customLists: string[];
