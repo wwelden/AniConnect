@@ -1924,7 +1924,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     );
     const both = add!.find((l) => remove!.includes(l));
     if (both) throw new Error(`"${both}" is in both addToLists and removeFromLists.`);
-    return { add: add!, remove: remove! };
+    return { add: [...new Set(add)], remove: [...new Set(remove)] };
   };
   type ItemLists = Awaited<ReturnType<typeof itemLists>>;
 

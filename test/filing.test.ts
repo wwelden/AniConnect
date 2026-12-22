@@ -31,6 +31,11 @@ describe("custom lists", () => {
     expect(fake.writes).toHaveLength(2);
   });
 
+  test("one named twice is said once", async () => {
+    const { update } = await setup();
+    expect((await update({ anime: "frieren", addToLists: ["Comfort Shows", "comfort shows"] })).text).toContain('End: on custom list "Comfort Shows".');
+  });
+
   test("a change that says nothing of them leaves them alone", async () => {
     const { update, entry, fake } = await setup();
     await update({ anime: "frieren", score: 10 });
