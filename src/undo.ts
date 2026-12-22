@@ -79,6 +79,11 @@ function same(a: Snapshot | null, b: Snapshot | null): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/** The same but for who can see it, which AniList didn't say one of the times: no sign of a change made elsewhere. */
+function sameButUntold(a: Snapshot | null, b: Snapshot | null): boolean {
+  return Boolean(a && b) && (a!.private === null || b!.private === null) && same({ ...a!, private: null }, { ...b!, private: null });
+}
+
 /** How many tool calls' worth of changes are kept. */
 export const JOURNAL_LIMIT = 50;
 
@@ -256,7 +261,7 @@ async function undoEntry(
 ): Promise<string> {
   const title = displayTitle(change.title, viewer.titleLanguage);
   const now = current.get(change.mediaId) ?? null;
-  if (!same(snapshot(now), change.after)) {
+  if (!same(snapshot(now), change.after) && !sameButUntold(snapshot(now), change.after)) {
     return `${title}: not undone, it has changed since (on anilist.co or in another app).`;
   }
   const before = change.before;

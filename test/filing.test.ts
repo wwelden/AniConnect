@@ -258,6 +258,8 @@ describe("which season, when none is named", () => {
     ["a rewatch count and a finish date", { rewatches: 2, completedAt: "2024-03-22" }, { repeat: 2, completedAt: { year: 2024, month: 3, day: 22 } }],
     ["private", { private: true }, { private: true }],
     ["a custom list", { addToLists: ["Comfort Shows"] }, { customLists: ["Comfort Shows"] }],
+    ["a custom list and a note", { addToLists: ["Comfort Shows"], addNote: "with Sam" }, { customLists: ["Comfort Shows"], notes: "with Sam" }],
+    ["private and a finish date", { private: true, completedAt: "2024-03-22" }, { private: true, completedAt: { year: 2024, month: 3, day: 22 } }],
     ["a score and a custom list", { score: 10, addToLists: ["Comfort Shows"] }, { scoreRaw: 100, customLists: ["Comfort Shows"] }],
     ["a score and private", { score: 10, private: true }, { scoreRaw: 100, private: true }],
   ] as const) {
@@ -288,7 +290,9 @@ describe("which season, when none is named", () => {
     for (const status of ["PLANNING", "CURRENT"] as const) {
       fake.entries.get(THIRD)!.status = status;
       for (const dryRun of [false, true]) {
-        expect((await update({ anime: THIRD, rewatches: 2 }, { dryRun })).text).toContain("hasn't aired yet, so it can't have been rewatched");
+        for (const more of [{}, { episodes: 28 }, { status: "COMPLETED" }]) {
+          expect((await update({ anime: THIRD, rewatches: 2, ...more }, { dryRun })).text).toContain("hasn't aired yet, so it can't have been rewatched");
+        }
       }
     }
     expect(fake.writes).toEqual([]);
@@ -319,6 +323,26 @@ describe("an entry AniList won't say is private or not", () => {
     await call("update_shows", { updates: [{ anime: "frieren", private: true, score: 10 }] });
     expect((await call("undo")).text).toContain("Restored");
     expect(fake.entries.get(FRIEREN)).toMatchObject({ private: true, scoreRaw: 90 });
+  });
+
+  test("is still undone once AniList says", async () => {
+    const { fake } = await setup();
+    const real = fake.fetch;
+    let silent = true;
+    fake.fetch = async (url, init) => {
+      const res = await real(url, init);
+      return silent ? new Response((await res.text()).replace(/"private":(true|false)/g, '"private":null'), res) : res;
+    };
+    const again = await connect(fake);
+    await again.call("rate_anime", { anime: FRIEREN, score: 8 });
+    silent = false;
+    expect((await again.call("undo")).text).toContain("Restored");
+    expect(fake.entries.get(FRIEREN)!.scoreRaw).toBe(90);
+    // Anything else changed since still stops it.
+    silent = true;
+    await again.call("rate_anime", { anime: FRIEREN, score: 8 });
+    fake.entries.get(FRIEREN)!.progress = 5;
+    expect((await again.call("undo")).text).toContain("changed since");
   });
 
   test("comes back private when undo has to make it anew", async () => {
