@@ -233,29 +233,49 @@ export async function reading(client: AniListClient, viewer: Viewer, show?: Medi
   return lines.join("\n") || "No manga in progress or planned, and no unread sequels found.";
 }
 
-/** Follow only explicit same-medium continuity. Topologically order it with release dates breaking ties. */
+/** Titles, and rounds of requests, a franchise's order goes through at most. */
+const FRANCHISE_TITLES = 50;
+const FRANCHISE_ROUNDS = 8;
+
+/**
+ * Follow only explicit same-medium continuity. Topologically order it with release dates breaking
+ * ties. Each request reads two steps out from the titles at the edge (see getRelated), and a seed
+ * that came with its relations is a step already taken, so most franchises take one or two.
+ */
 export async function franchise(client: AniListClient, viewer: Viewer, seed: Media) {
   const nodes = new Map<number, Media>();
-  const pending = new Set([seed.id]);
+  const pending = new Set<number>();
   const visited = new Set<number>();
   const before = new Map<number, Set<number>>();
-  for (let round = 0; round < 8 && pending.size && nodes.size < 50; round++) {
-    const batch = [...pending].slice(0, 50 - nodes.size);
+  /** The title's own prequels and sequels, of the same medium. */
+  const links = (m: Media) =>
+    (m.relations?.edges ?? []).filter((e) => e.node.type === typeOf(seed) && (e.relationType === "SEQUEL" || e.relationType === "PREQUEL"));
+  /** Adds a title whose relations are known, and queues the ones it leads to. */
+  const add = (m: Media) => {
+    if (nodes.has(m.id) || nodes.size >= FRANCHISE_TITLES) return;
+    pending.delete(m.id);
+    visited.add(m.id);
+    if (m.isAdult && !viewer.displayAdultContent && !m.mediaListEntry && m.id !== seed.id) return;
+    nodes.set(m.id, m);
+    for (const { relationType, node } of links(m)) {
+      if (!visited.has(node.id)) pending.add(node.id);
+      const [first, second] = relationType === "SEQUEL" ? [m.id, node.id] : [node.id, m.id];
+      if (!before.has(second)) before.set(second, new Set());
+      before.get(second)!.add(first);
+    }
+  };
+  if (seed.relations) add(seed);
+  else pending.add(seed.id);
+  for (let round = 0; round < FRANCHISE_ROUNDS && pending.size && nodes.size < FRANCHISE_TITLES; round++) {
+    const batch = [...pending].slice(0, FRANCHISE_TITLES - nodes.size);
     for (const id of batch) {
       pending.delete(id);
       visited.add(id);
     }
-    for (const m of await client.getMany(batch)) {
-      if (m.isAdult && !viewer.displayAdultContent && !m.mediaListEntry && m.id !== seed.id) continue;
-      nodes.set(m.id, m);
-      for (const { relationType: r, node } of m.relations?.edges ?? []) {
-        if (node.type !== typeOf(seed) || (r !== "SEQUEL" && r !== "PREQUEL")) continue;
-        if (!visited.has(node.id)) pending.add(node.id);
-        const [first, second] = r === "SEQUEL" ? [m.id, node.id] : [node.id, m.id];
-        if (!before.has(second)) before.set(second, new Set());
-        before.get(second)!.add(first);
-      }
-    }
+    const fetched = await client.getRelated(batch);
+    for (const m of fetched) add(m);
+    // Its neighbors come in full too, with relations of their own.
+    for (const m of fetched) if (nodes.has(m.id)) for (const { node } of links(m)) add(node as Media);
   }
   const date = (m: Media) =>
     (m.startDate?.year ?? 9999) * 10000 + (m.startDate?.month ?? 0) * 100 + (m.startDate?.day ?? 0);

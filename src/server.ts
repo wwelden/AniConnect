@@ -10,6 +10,7 @@ import {
   CALL_WAIT_MS,
   FAVORITES_PAGE,
   LIST_STATUSES,
+  RateLimitError,
   SEASONS,
   searchBatch,
   typeOf,
@@ -213,7 +214,8 @@ function adultFilter(viewer: Viewer): false | undefined {
 
 /**
  * Title searches asked for together go to AniList together: update_shows resolves all its
- * shows at once, and one request per `size` searches spares AniList's rate limit.
+ * shows at once, and one round trip per `size` searches is quicker than one each (AniList's
+ * rate limit counts every search either way).
  * Searches are collected until the work in progress settles (a timer turn), then sent, each
  * request at once and on its own, so one that fails fails only its own searches.
  */
@@ -580,7 +582,8 @@ function continues(media: Media, language: TitleLanguage): string {
 
 /**
  * Most updates update_shows saves in one call: AniList allows 30 requests a minute, and each
- * show saved is one. A dry run saves nothing, so it checks more names at once.
+ * name searched and each show saved is one. A dry run saves nothing, so it checks more names at
+ * once; the ones past the limit come back to try again.
  */
 const UPDATE_LIMIT = 10;
 const DRY_RUN_LIMIT = 50;
@@ -1881,7 +1884,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .array(updateItem)
           .min(1)
           .max(DRY_RUN_LIMIT)
-          .describe(`One per show: up to ${UPDATE_LIMIT}, or ${DRY_RUN_LIMIT} with dryRun`),
+          .describe(`One per show: up to ${UPDATE_LIMIT}, or ${DRY_RUN_LIMIT} with dryRun (AniList allows about 25 new names a minute; any past that come back to try again)`),
         addOnly: z
           .boolean()
           .optional()
@@ -1931,7 +1934,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       const read = async (id: number) => (await reread(id)) ?? client.getMedia(id);
       // In the order they were saved, so undo can take them back newest first.
       const changes: EntryChange[] = [];
-      type ItemResult = { line: string; change?: EntryChange; filled?: boolean; kept?: boolean; ok?: boolean };
+      type ItemResult = { line: string; change?: EntryChange; filled?: boolean; kept?: boolean; ok?: boolean; limited?: { label: string; waitMs: number } };
       const results = await Promise.all(
         updates.map(async (u): Promise<ItemResult> => {
           const label = typeof u.anime === "number" ? `ID ${u.anime}` : `"${u.anime}"`;
@@ -1995,6 +1998,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               read,
             );
           } catch (err) {
+            // Said once for all of them below, with when to try them again.
+            if (err instanceof RateLimitError) return { line: "", limited: { label, waitMs: err.waitMs } };
             const past = pastLast(err);
             // As with set_progress: a name with no type, past an anime's end, may mean the manga.
             const hint =
@@ -2009,21 +2014,28 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       );
       // Said once for the whole batch, not on every line.
       const utc = zoneUnknown(viewer) && results.some((r) => r.filled) ? `\n${UTC_NOTE.trim()}` : "";
-      const body = results.map((r) => r.line).join("\n") + utc;
+      // A long import has more names than AniList answers in a minute: the ones left are named together.
+      const limited = results.flatMap((r) => r.limited ?? []);
+      const later = limited.length
+        ? [
+            `Not ${dryRun ? "checked" : "changed"}, as AniList's rate limit is used up for now: ${limited.map((l) => l.label).join(", ")}. Call again with just ${limited.length === 1 ? "this one" : `these ${limited.length}`} in ${Math.ceil(Math.max(...limited.map((l) => l.waitMs)) / 1000)} seconds.`,
+          ]
+        : [];
+      const body = [...results.filter((r) => !r.limited).map((r) => r.line), ...later].join("\n") + utc;
       const done = results.filter((r) => r.ok).length;
       const kept = results.filter((r) => r.kept).length;
-      const failed = results.length - done - kept;
+      const failed = results.length - done - kept - limited.length;
       const keptNote = kept ? `; ${kept} already on your list, left unchanged` : "";
       if (dryRun) {
-        const header = `Dry run, nothing was saved: ${done} of ${results.length} updates would be saved${keptNote}${failed ? `; ${failed} can't be` : ""}.`;
+        const header = `Dry run, nothing was saved: ${done} of ${results.length} updates would be saved${keptNote}${failed ? `; ${failed} can't be` : ""}${limited.length ? `; ${limited.length} not checked yet` : ""}.`;
         const next = done
           ? `\nTo save exactly these matches, call again without dryRun${addOnly ? " but still with addOnly" : ""}, passing the ID (the number in brackets) of each show that would be saved.`
           : "";
         return text(`${header}\n${body}${next}`);
       }
       journal.record("update_shows", changes);
-      if (done === 0 && failed > 0) return { ...text(body), isError: true };
-      return text(failed || kept ? `Saved ${done} of ${results.length} updates${keptNote}.\n${body}` : body);
+      if (done === 0 && failed + limited.length > 0) return { ...text(body), isError: true };
+      return text(failed || kept || limited.length ? `Saved ${done} of ${results.length} updates${keptNote}.\n${body}` : body);
     }),
   );
 

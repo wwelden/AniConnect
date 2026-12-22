@@ -257,6 +257,17 @@ export class AniListError extends Error {
   }
 }
 
+/** Refused for AniList's rate limit: nothing was sent, or AniList turned it away unrun. */
+export class RateLimitError extends AniListError {
+  constructor(
+    message: string,
+    /** How long until there is room again. */
+    readonly waitMs: number,
+  ) {
+    super(message);
+  }
+}
+
 export type ListItem = ListEntry & { media: Media };
 
 /** A show's place among the user's AniList favorites (AniList's `isFavourite`, `isFavouriteBlocked`). */
@@ -332,9 +343,20 @@ function maybeSaved(err: AniListError): AniListError {
 }
 
 /**
+ * What AniList charges a request against the limit: one for each search, page or lookup in it,
+ * not one per HTTP request (measured live 2026-12-21). Three aliased searches cost three, in
+ * separate `Page`s or in one; what's nested under a single show (its relations, characters,
+ * recommendations) costs nothing more. Requests that ask for one thing cost 1.
+ */
+export interface RequestOptions {
+  cost?: number;
+}
+
+/**
  * Keeps the AniList clients that share it under AniList's limit: each request books the next
- * free slot in a sliding window, in the order requests arrive (so one user's burst waits its
- * turn behind requests already made, rather than jumping ahead), and waits for it. While
+ * free slot (or `cost` of them, see RequestOptions) in a sliding window, in the order requests
+ * arrive (so one user's burst waits its turn behind requests already made, rather than jumping
+ * ahead), and waits for it. While
  * another user has a request in the window, one user holds at most half of it, so a burst
  * (an import) can't take a whole minute from someone else; a user alone has all of it. A 429
  * seen by any client pauses them all. It has no clock of its own: callers pass theirs, so
@@ -353,35 +375,39 @@ export class RateLimiter {
   constructor(public limit = RATE_LIMIT) {}
 
   /**
-   * Books the first slot at or after `now` for `owner` (a user; requests without one count as
-   * one user), unless it is after `deadline`. Returns the slot's time, or how long to wait
-   * (nothing booked).
+   * Books the first `cost` slots together at or after `now` for `owner` (a user; requests
+   * without one count as one user), unless that is after `deadline`. Returns the slots' time,
+   * or how long to wait (nothing booked).
    */
-  book(now: number, deadline = now + RATE_LIMIT_WAIT_MS, owner?: string): { at: number } | { waitMs: number } {
+  book(now: number, deadline = now + RATE_LIMIT_WAIT_MS, owner?: string, cost = 1): { at: number } | { waitMs: number } {
     while (this.sent.length && this.sent[0]!.at <= now - RATE_WINDOW_MS) this.sent.shift();
-    let at = Math.max(now, this.pausedUntil, this.fairTurn(owner));
+    let at = Math.max(now, this.pausedUntil, this.fairTurn(owner, cost));
     // No minute may hold more than the limit. A capped user's slots are booked ahead of others',
-    // so the latest `limit` slots aren't always the ones to check: check every run of them.
-    for (let i = 0; i + this.limit <= this.sent.length; i++) {
+    // so the latest slots aren't always the ones to check: check every run that leaves no room.
+    // A request over the whole limit still goes, once the window is empty.
+    const full = Math.max(1, this.limit - cost + 1);
+    for (let i = 0; i + full <= this.sent.length; i++) {
       const first = this.sent[i]!.at;
-      const last = this.sent[i + this.limit - 1]!.at;
+      const last = this.sent[i + full - 1]!.at;
       if (last - first < RATE_WINDOW_MS && at > last - RATE_WINDOW_MS && at < first + RATE_WINDOW_MS) at = first + RATE_WINDOW_MS;
     }
     // A request that needn't wait goes, however late its tool call is.
     if (at > now && at > deadline) return { waitMs: at - now };
-    if (Number.isFinite(this.limit)) this.insert(at, owner);
+    if (Number.isFinite(this.limit)) this.insert(at, owner, cost);
     return { at };
   }
 
   /**
-   * The earliest `owner` may book while another user has a slot in the window and `owner` holds
-   * half of it or more: when its oldest slot over half leaves the window.
+   * The earliest `owner` may book `cost` more while another user has a slot in the window and
+   * that would give `owner` over half of it: when enough of its oldest slots leave the window.
    */
-  private fairTurn(owner: string | undefined): number {
+  private fairTurn(owner: string | undefined, cost: number): number {
     const share = Math.ceil(this.limit / 2);
     const mine = this.sent.filter((s) => s.owner === owner).map((s) => s.at);
-    if (mine.length < share || mine.length === this.sent.length) return Number.NEGATIVE_INFINITY;
-    return mine[mine.length - share]! + RATE_WINDOW_MS;
+    // A request over half the window by itself waits for all of its owner's slots to leave.
+    const over = Math.min(mine.length, mine.length + cost - share);
+    if (over <= 0 || mine.length === this.sent.length) return Number.NEGATIVE_INFINITY;
+    return mine[over - 1]! + RATE_WINDOW_MS;
   }
 
   /** The limit, what is booked in the minute up to `now`, and how long a 429 still pauses requests. */
@@ -403,11 +429,13 @@ export class RateLimiter {
    * (it gave up, or AniList refused it with a 429 and so didn't run it): so the window counts
    * requests when they are really sent.
    */
-  move(from: number, to: number | null, owner?: string): void {
+  move(from: number, to: number | null, owner?: string, cost = 1): void {
     if (!Number.isFinite(this.limit)) return;
-    const i = this.sent.findIndex((s) => s.at === from && s.owner === owner);
-    if (i >= 0) this.sent.splice(i, 1);
-    if (to !== null) this.insert(to, owner);
+    for (let n = 0; n < cost; n++) {
+      const i = this.sent.findIndex((s) => s.at === from && s.owner === owner);
+      if (i >= 0) this.sent.splice(i, 1);
+    }
+    if (to !== null) this.insert(to, owner, cost);
   }
 
   /** AniList answered 429: nothing is sent until `until`. */
@@ -426,10 +454,10 @@ export class RateLimiter {
     if (Number.isFinite(this.limit) && Number.isInteger(limit) && limit > 0) this.limit = limit;
   }
 
-  private insert(at: number, owner: string | undefined): void {
+  private insert(at: number, owner: string | undefined, cost: number): void {
     let i = this.sent.length;
     while (i > 0 && this.sent[i - 1]!.at > at) i--;
-    this.sent.splice(i, 0, { at, owner });
+    this.sent.splice(i, 0, ...Array.from({ length: cost }, () => ({ at, owner })));
   }
 }
 
@@ -447,7 +475,7 @@ export function forgetTagCollection(): void {
   tagCollection = null;
 }
 
-/** Schedule pages of 50 read for an airing range: three in one request, then one more. */
+/** The most schedule pages of 50 read for an airing range (see airingBetween). */
 export const AIRING_PAGES = 4;
 
 /**
@@ -624,14 +652,14 @@ export class AniListClient {
 
   private readonly pendingReads = new Map<string, Promise<unknown>>();
 
-  async request<T>(query: string, variables: Record<string, unknown> = {}): Promise<T> {
+  async request<T>(query: string, variables: Record<string, unknown> = {}, options: RequestOptions = {}): Promise<T> {
     // Hosted conversations sharing a sign-in often request the same data simultaneously.
     // Never share across credentials, across a write boundary, or beyond the in-flight request.
-    if (!this.owner) return this.send<T>(query, variables);
+    if (!this.owner) return this.send<T>(query, variables, options.cost);
     if (isWrite(query)) {
       this.cache.revision++;
       try {
-        return await this.send<T>(query, variables);
+        return await this.send<T>(query, variables, options.cost);
       } finally {
         this.cache.revision++;
       }
@@ -639,7 +667,7 @@ export class AniListClient {
     const key = JSON.stringify([this.cache.revision, query, variables]);
     const active = this.pendingReads.get(key);
     if (active) return active as Promise<T>;
-    const request = this.send<T>(query, variables);
+    const request = this.send<T>(query, variables, options.cost);
     this.pendingReads.set(key, request);
     try {
       return await request;
@@ -648,11 +676,11 @@ export class AniListClient {
     }
   }
 
-  private async send<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+  private async send<T>(query: string, variables: Record<string, unknown>, cost = 1): Promise<T> {
     let rateLimited = 0;
     let failed = 0;
     for (;;) {
-      const sentAt = await this.waitForSlot();
+      const sentAt = await this.waitForSlot(cost);
       const result = await this.attempt<T>(query, variables);
       if ("data" in result) return result.data;
       if ("failed" in result) {
@@ -663,7 +691,7 @@ export class AniListClient {
       }
       // A rate-limited request wasn't run: it gives its slot back, and even a write is safe to
       // send again, after the pause that every client sharing the limiter now waits out.
-      this.limiter.move(sentAt, null, this.owner);
+      this.limiter.move(sentAt, null, this.owner, cost);
       const now = this.now();
       this.limiter.pause(now + result.retryAfterMs);
       if (rateLimited++ >= RATE_LIMIT_RETRIES) throw this.rateLimitError(this.limiter.resumesAt(now) - now);
@@ -674,31 +702,32 @@ export class AniListClient {
    * Waits for this request's turn under the rate limit and returns when that was, or fails if
    * it's too far off: more than RATE_LIMIT_WAIT_MS, or past the tool call's deadline.
    */
-  private async waitForSlot(): Promise<number> {
+  private async waitForSlot(cost: number): Promise<number> {
     const start = this.now();
     const deadline = Math.min(start + RATE_LIMIT_WAIT_MS, callDeadline.getStore() ?? Number.POSITIVE_INFINITY);
-    const slot = this.limiter.book(start, deadline, this.owner);
+    const slot = this.limiter.book(start, deadline, this.owner, cost);
     if ("waitMs" in slot) throw this.rateLimitError(slot.waitMs);
     // A 429 seen by another client while this one waits pauses it too; `at` is when it last
     // woke (a fake clock may not have moved).
     let at = start;
     for (let until = slot.at; until > at; until = this.limiter.resumesAt(at)) {
       if (until > deadline) {
-        this.limiter.move(slot.at, null, this.owner);
+        this.limiter.move(slot.at, null, this.owner, cost);
         throw this.rateLimitError(until - at);
       }
       await this.sleep(until - at);
       at = Math.max(this.now(), until);
     }
-    if (at !== slot.at) this.limiter.move(slot.at, at, this.owner);
+    if (at !== slot.at) this.limiter.move(slot.at, at, this.owner, cost);
     return at;
   }
 
-  private rateLimitError(waitMs: number): AniListError {
+  private rateLimitError(waitMs: number): RateLimitError {
     this.limiter.refused++;
     const limit = Number.isFinite(this.limiter.limit) ? this.limiter.limit : RATE_LIMIT;
-    return new AniListError(
+    return new RateLimitError(
       `AniList rate limit hit (${limit} requests a minute). Try again in ${Math.ceil(waitMs / 1000)} seconds.`,
+      waitMs,
     );
   }
 
@@ -846,9 +875,9 @@ export class AniListClient {
 
   /**
    * Several title searches in one request, as aliased Page queries (searchBatch per request),
-   * so resolving a batch of names costs one request instead of one each against AniList's
-   * rate limit. Results are in the order of `searches`, each as searchAnime would return it.
-   * `type` searches the manga instead.
+   * so resolving a batch of names takes one round trip instead of one each. AniList's rate
+   * limit still counts every search. Results are in the order of `searches`, each as searchAnime
+   * would return it. `type` searches the manga instead.
    */
   async searchMany(
     searches: string[],
@@ -877,6 +906,7 @@ export class AniListClient {
       const data = await this.request<Record<string, { media: Media[] }>>(
         `query (${params}, $perPage: Int, $isAdult: Boolean, $type: MediaType) {\n${pages}\n}`,
         { ...Object.fromEntries(chunk.map((search, j) => [`search${j}`, search])), perPage, isAdult, type },
+        { cost: chunk.length },
       );
       results.push(...chunk.map((_, j) => data[`s${j}`]!.media));
     }
@@ -924,6 +954,7 @@ export class AniListClient {
         }
       }`,
       { type: "ANIME", ...filters, sort: [filters.sort], perPage, page },
+      { cost: fetchTags ? 2 : 1 },
     );
     if (data.MediaTagCollection) tagCollection = { at: this.now(), tags: data.MediaTagCollection };
     return {
@@ -940,8 +971,9 @@ export class AniListClient {
 
   /**
    * Episodes airing from `from` (inclusive) to `to` (exclusive), Unix seconds, in air-time
-   * order. Reads up to AIRING_PAGES pages of 50: three as aliases in one request, then the
-   * fourth if the third had more. `pageInfo.total` isn't used: AniList answers 5000 for any range.
+   * order. Reads up to AIRING_PAGES pages of 50, each counted by the rate limit: for a day the
+   * first alone, then the rest if there are more; for longer (a week has about 130 episodes)
+   * three at once. `pageInfo.total` isn't used: AniList answers 5000 for any range.
    */
   async airingBetween(from: number, to: number): Promise<{ airings: Airing[]; truncated: boolean }> {
     const fields = `pageInfo { hasNextPage }
@@ -956,11 +988,15 @@ export class AniListClient {
       const data = await this.request<Record<string, SchedulePage>>(
         `query ($after: Int, $before: Int) {\n${query}\n}`,
         { after: from - 1, before: to },
+        { cost: pages.length },
       );
       return pages.map((p) => data[`p${p}`]!);
     };
-    const pages = await read([1, 2, 3]);
-    if (pages.at(-1)!.pageInfo.hasNextPage && AIRING_PAGES > 3) pages.push(...(await read([4])));
+    const pages = await read(to - from <= 2 * 86_400 ? [1] : [1, 2, 3]);
+    if (pages.at(-1)!.pageInfo.hasNextPage) {
+      const rest = Array.from({ length: AIRING_PAGES - pages.length }, (_, i) => pages.length + i + 1);
+      pages.push(...(await read(rest)));
+    }
     // A page that says there's no next one ends the range, whatever the later aliases hold.
     const end = pages.findIndex((p) => !p.pageInfo.hasNextPage);
     const used = end === -1 ? pages : pages.slice(0, end + 1);
@@ -1064,6 +1100,7 @@ export class AniListClient {
         Page(perPage: 50) {
           media(id_in: $ids) {
             ${MEDIA_FIELDS}
+            isAdult
             ${oneShowFields(options)}
             mediaListEntry { ${ENTRY_FIELDS} }
             relations {
@@ -1072,6 +1109,7 @@ export class AniListClient {
                 node {
                   type
                   ${MEDIA_FIELDS}
+                  isAdult
                   ${oneShowFields(options)}
                   mediaListEntry { ${ENTRY_FIELDS} }
                   relations { edges { ${RELATION_EDGE} } }

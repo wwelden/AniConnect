@@ -732,6 +732,24 @@ function prepare(query: string): DocumentNode | readonly GraphQLError[] {
   return doc;
 }
 
+/**
+ * What AniList charges a request against its rate limit: one for each lookup in it, not one per
+ * HTTP request (measured live 2026-12-21). A `Page` counts what it lists, and what's nested under
+ * a show (relations, characters, recommendations) adds nothing.
+ */
+export function chargeOf(doc: DocumentNode): number {
+  let cost = 0;
+  for (const op of doc.definitions) {
+    if (op.kind !== "OperationDefinition") continue;
+    for (const field of op.selectionSet.selections) {
+      if (field.kind !== "Field") throw new Error("chargeOf reads plain fields at the root of a query");
+      const listed = (field.selectionSet?.selections ?? []).filter((f) => f.kind === "Field" && f.name.value !== "pageInfo");
+      cost += field.name.value === "Page" ? Math.max(1, listed.length) : 1;
+    }
+  }
+  return cost;
+}
+
 export class FakeAniList {
   entries = new Map<number, StoredEntry>();
   /** The user's favorite anime and manga by media ID, in their profile order (new ones go last). */
@@ -743,6 +761,13 @@ export class FakeAniList {
   rateLimited = false;
   /** Retry-After on a rate-limited answer, in seconds. */
   retryAfter = "30";
+  /** What AniList would have charged the answered requests against its rate limit (see `chargeOf`). */
+  charged = 0;
+  /** Requests turned away for going over `limitPerMinute`. */
+  overLimit = 0;
+  /** AniList's limit, counted as it counts it, over the minute up to `clock`. None by default. */
+  limitPerMinute = Number.POSITIVE_INFINITY;
+  private recent: { at: number; cost: number }[] = [];
   /** The viewer's AniList title language setting. */
   titleLanguage: TitleLanguage = "ENGLISH";
   /** The viewer's AniList time zone setting, as AniList returns it (e.g. "-05:00"). */
@@ -1038,6 +1063,18 @@ export class FakeAniList {
         { status: 400 },
       );
     }
+    const at = this.clock();
+    const cost = chargeOf(doc);
+    this.recent = this.recent.filter((r) => r.at > at - 60_000);
+    if (this.recent.reduce((n, r) => n + r.cost, 0) + cost > this.limitPerMinute) {
+      this.overLimit++;
+      return Response.json({ errors: [{ message: "Too Many Requests.", status: 429 }], data: null }, {
+        status: 429,
+        headers: { "Retry-After": "60", "X-RateLimit-Limit": String(this.limitPerMinute) },
+      });
+    }
+    this.recent.push({ at, cost });
+    this.charged += cost;
     const authed = /^Bearer\s+\S/i.test(new Headers(init.headers).get("Authorization") ?? "");
     const context: Context = { fake: this, authed };
     const result = await execute({ schema, document: doc, variableValues: variables, contextValue: context, fieldResolver });
