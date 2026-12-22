@@ -121,6 +121,19 @@ const userTimeZone = z
   .optional()
   .describe('IANA time zone for today\'s date ("America/New_York"). Defaults to the user\'s AniList one.');
 
+/**
+ * A tool's arguments, refusing any it doesn't have and naming the ones it does: a misremembered
+ * filter ("genre") that was dropped quietly would come back as an answer to another question.
+ */
+function strict<S extends z.ZodRawShape>(shape: S) {
+  return z.strictObject(shape, {
+    error: (issue) =>
+      issue.code === "unrecognized_keys"
+        ? `Unknown argument${issue.keys.length === 1 ? "" : "s"} ${issue.keys.map((k) => `\`${k}\``).join(", ")}. The arguments are: ${Object.keys(shape).join(", ")}.`
+        : undefined,
+  });
+}
+
 /** Tools that take the show by name and change the list. */
 export const WRITE_TOOLS = [
   "add_to_list",
@@ -610,6 +623,31 @@ function quoteNote(note: string): string {
   return `"${line.length > 300 ? `${line.slice(0, 300)}…` : line}"`;
 }
 
+/** The user's custom lists an entry is on. */
+function customListsOf(entry: Pick<ListEntry, "customLists"> | null | undefined): string[] {
+  return (entry?.customLists ?? []).filter((l) => l.enabled).map((l) => l.name);
+}
+
+/** One of the user's custom lists by name, in AniList's spelling, or an error naming the ones they have. */
+function customListName(viewer: Viewer, type: MediaType, name: string): string {
+  const lists = viewer.customLists[type];
+  const loose = normalize(name);
+  const found =
+    lists.find((l) => l === name) ??
+    lists.find((l) => l.toLowerCase() === name.toLowerCase()) ??
+    lists.find((l) => loose !== "" && normalize(l) === loose);
+  if (found !== undefined) return found;
+  const kind = type.toLowerCase();
+  throw new UnknownCustomList(
+    lists.length
+      ? `No custom ${kind} list "${name}" on AniList. The user's are: ${lists.join(", ")}.`
+      : `The user has no custom ${kind} lists on AniList. They're made in AniList's settings (Lists), which AniConnect can't do.`,
+  );
+}
+
+/** A custom list the user doesn't have, as far as the settings read say. */
+class UnknownCustomList extends Error {}
+
 /** One show's change, for the undo journal. */
 function change(media: Pick<Media, "id" | "title">, before: Partial<ListEntry> | null, after: Partial<ListEntry> | null): EntryChange {
   return { mediaId: media.id, title: media.title, before: snapshot(before), after: snapshot(after) };
@@ -750,6 +788,17 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
   /** `target` with the user's form at hand for ambiguous names. */
   const find = (input: string | number, intent: Intent, options: Omit<TargetOptions, "ask" | "metrics"> = {}) =>
     target(client, input, intent, { ...options, ask, metrics });
+
+  /** `customListName`, reading the user's settings again for a name they don't have: it may be a list just made. */
+  const ownCustomList = async (viewer: Viewer, type: MediaType, name: string): Promise<string> => {
+    try {
+      return customListName(viewer, type, name);
+    } catch (err) {
+      if (!(err instanceof UnknownCustomList)) throw err;
+      client.forgetViewer();
+      return customListName(await client.getViewer(), type, name);
+    }
+  };
 
   /** Refuses arguments a search_anime mode doesn't take, rather than ignoring them. */
   const onlyWith = (args: Record<string, unknown>, allowed: string[], mode: string) => {
@@ -918,7 +967,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Search AniList",
       description:
         "Search anime or manga by title (type: manga). Use personalized for picks based on ratings and list history, optionally with genres. Browse by season, year, genre, tag, format and airing status (\"what's airing this season?\", \"best-rated isekai from 2023\"). For a title lookup pass just `query`. `airing` lists the episode schedule (\"what airs today?\"); `similarTo`, what AniList users recommend after a show. Returns IDs, AniList scores, whether each show is on the user's list, and which continue one the user completed.",
-      inputSchema: {
+      inputSchema: strict({
         type: mediaType,
         personalized: z.boolean().optional().describe("Recommend new titles based on my taste. Takes type, genres, exclude and limit."),
         maxChapters: z.number().int().min(1).max(50000).optional(),
@@ -959,7 +1008,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .describe("A show's name or ID: AniList users' recommendations after it, minus shows the user completed or dropped"),
         limit: z.number().int().min(1).max(MAX_RESULTS).optional().describe("Default 5 for a title, 10 when browsing, 8 a day with `airing` (15 for one day)"),
         page: z.number().int().min(1).max(100).optional().describe("For results past `limit`"),
-      },
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe("search_anime", async (args) => {
@@ -1088,8 +1137,8 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     {
       title: "Search my list",
       description:
-        "Use report for stats and taste, recapYear for a yearly recap or compareWith for shared ratings and plans. Answer questions about the user's own AniList anime list as it is now (what they're watching, whether something is on it, their private notes on a show), or with type \"manga\", their manga list (what they're reading); for when things happened, use watch_history. Filter by title words, list status, score, format (movies: MOVIE) or release year; leave query empty to list everything in a status. Sort plan-to-watch by AniList score or length to pick from it. With favorites: true, the user's AniList favorites instead (\"what are my favorite anime?\"), in their own order.",
-      inputSchema: {
+        "Use report for stats and taste, recapYear for a yearly recap or compareWith for shared ratings and plans. Answer questions about the user's own AniList anime list as it is now (what they're watching, whether something is on it, how often they rewatched it, their private notes on a show), or with type \"manga\", their manga list (what they're reading); for when things happened, use watch_history. Filter by title words, list status, score, genre, tag, format (movies: MOVIE), release year, custom list or private entries; leave query empty to list everything in a status. Sort plan-to-watch by AniList score or length to pick from it. With favorites: true, the user's AniList favorites instead (\"what are my favorite anime?\"), in their own order.",
+      inputSchema: strict({
         type: z.enum(["anime", "manga"]).optional().describe('"manga" for the user\'s manga list; default anime'),
         report: z.enum(["stats", "taste"]).optional(),
         recapYear: z.number().int().min(1900).max(2100).optional().describe("Summarize titles by the year you finished them"),
@@ -1099,24 +1148,29 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         unrated: z.boolean().optional().describe("Only shows without a score (Completed or Rewatching unless `status` is given)"),
         minScore: z.number().min(0).max(10).optional().describe("Lowest score of the user's, out of 10"),
         maxScore: z.number().min(0).max(10).optional().describe("Highest, out of 10"),
+        genres: z.array(z.enum(GENRES)).min(1).optional().describe("Only shows with all of these genres (Isekai and such are tags)"),
+        tags: z.array(z.string().min(1)).min(1).optional().describe('AniList tags, all required ("Isekai", "Iyashikei")'),
+        exclude: z.array(z.string().min(1)).min(1).optional().describe("Genres or tags to leave out"),
+        customList: z.string().trim().min(1).optional().describe("Only shows on this custom list of the user's"),
+        private: z.boolean().optional().describe("true: only entries hidden from other people; false: only the rest"),
         formats: z.array(z.enum([...FORMATS, ...MANGA_FORMATS])).min(1).optional(),
         yearFrom: z.number().int().min(1940).max(2100).optional().describe("Released this year or later"),
         yearTo: z.number().int().min(1940).max(2100).optional().describe("Released this year or earlier"),
         sort: z
-          .enum(["title", "score", "finished", "started", "progress", "anilistScore", "length"])
+          .enum(["title", "score", "finished", "started", "progress", "rewatches", "anilistScore", "length"])
           .optional()
-          .describe("score: highest first; finished, started: latest first; progress: most episodes (chapters) first; anilistScore: best on AniList first; length: shortest first"),
+          .describe("score: highest first; finished, started: latest first; progress: most episodes (chapters) first; rewatches: most rewatched (reread) first; anilistScore: best on AniList first; length: shortest first"),
         favorites: z
           .boolean()
           .optional()
           .describe("The user's AniList favorites instead (the shows on their profile, on the list or not), in their order; takes only type, limit and offset"),
         limit: z.number().int().min(1).max(200).default(50),
         offset: z.number().int().min(0).default(0),
-      },
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe("search_my_list", async (args) => {
-      const { type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort, favorites, limit, offset } = args;
+      const { type, query, status, unrated, minScore, maxScore, genres, tags, exclude, customList, formats, yearFrom, yearTo, sort, favorites, limit, offset } = args;
       const kind: MediaType = type === "manga" ? "MANGA" : "ANIME";
       if (args.report || args.recapYear || args.compareWith) {
         const mode = args.compareWith ? "compareWith" : args.recapYear ? "recapYear" : "report";
@@ -1127,7 +1181,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         return text(report(await client.getMyList(undefined, kind), viewer, kind, args.recapYear));
       }
       if (favorites) {
-        onlyWith({ favorites, type, query, status, unrated, minScore, maxScore, formats, yearFrom, yearTo, sort }, ["favorites", "type"], "`favorites`");
+        onlyWith({ ...args, limit: undefined, offset: undefined }, ["favorites", "type"], "`favorites`");
         return listFavorites(kind, limit, offset);
       }
       const manga = kind === "MANGA";
@@ -1136,6 +1190,18 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         throw new Error("Pass either `unrated` or a score range (`minScore`, `maxScore`), not both.");
       }
       const viewer = await client.getViewer();
+      const onCustomList = customList === undefined ? undefined : await ownCustomList(viewer, kind, customList);
+      // As in search_anime: a genre given as a tag is the genre, and tags AniList doesn't have come back with the closest.
+      const wanted = splitGenres(tags, GENRES);
+      const unwanted = splitGenres(exclude, GENRES);
+      const allGenres = [...new Set<string>([...(genres ?? []), ...wanted.genres])];
+      const tagged = wanted.tags.length > 0 || unwanted.tags.length > 0;
+      const knownTags = tagged ? await client.tagList() : [];
+      const withTags = checkTags(wanted.tags, knownTags, viewer.displayAdultContent);
+      const withoutTags = checkTags(unwanted.tags, knownTags, viewer.displayAdultContent);
+      const tagsOf = tagged ? await client.myTags(kind) : undefined;
+      const hasTag = (e: { media: Media }, tag: string, rank: number) =>
+        Boolean(tagsOf?.get(e.media.id)?.some((t) => t.name === tag && (t.rank ?? 0) >= rank));
       // Every planned show is unrated, so "unrated" means the ones watched, unless a status says otherwise.
       const unratedStatuses: ListStatus[] = ["COMPLETED", "REPEATING"];
       const year = (m: Media) => m.seasonYear ?? m.startDate?.year ?? null;
@@ -1146,6 +1212,13 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           (!unrated || (e.score === 0 && (status !== undefined || unratedStatuses.includes(e.status)))) &&
           (minScore === undefined || (e.score > 0 && e.score >= minScore)) &&
           (maxScore === undefined || (e.score > 0 && e.score <= maxScore)) &&
+          allGenres.every((g) => e.media.genres?.includes(g)) &&
+          !unwanted.genres.some((g) => e.media.genres?.includes(g)) &&
+          withTags.every((t) => hasTag(e, t, MIN_TAG_RANK)) &&
+          // Any rank, as when search_anime leaves tags out.
+          !withoutTags.some((t) => hasTag(e, t, 0)) &&
+          (onCustomList === undefined || customListsOf(e).some((l) => l.toLowerCase() === onCustomList.toLowerCase())) &&
+          (args.private === undefined || Boolean(e.private) === args.private) &&
           (!formats || (e.media.format !== null && (formats as string[]).includes(e.media.format))) &&
           (yearFrom === undefined || (year(e.media) ?? 0) >= yearFrom) &&
           (yearTo === undefined || (year(e.media) ?? Number.POSITIVE_INFINITY) <= yearTo),
@@ -1159,8 +1232,13 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
         unrated && "unrated",
         status ? label(status) : unrated && unratedStatuses.map(label).join(" or "),
         scored,
+        allGenres.join(" and "),
+        withTags.length ? `tagged ${withTags.join(" and ")}` : "",
+        exclude && `without ${[...unwanted.genres, ...withoutTags].join(", ")}`,
         formats?.join(" or "),
         released,
+        onCustomList && `custom list "${onCustomList}"`,
+        args.private !== undefined && (args.private ? "private entries" : "entries that aren't private"),
       ]
         .filter(Boolean)
         .join(", ");
@@ -1188,6 +1266,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           show: (e: Entry) => dated(e.startedAt, "started", "start"),
         },
         progress: { label: `most ${manga ? "chapters" : "episodes"} first`, key: (e: Entry) => e.progress, show: () => "" },
+        rewatches: { label: `most ${manga ? "reread" : "rewatched"} first`, key: (e: Entry) => e.repeat ?? 0, show: () => "" },
         anilistScore: {
           label: "best AniList score first",
           key: (e: Entry) => e.media.averageScore ?? 0,
@@ -1214,7 +1293,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       );
       const shown = entries.slice(offset, offset + limit);
       const lines = shown.map(
-        (e) => `${describeEntry(e.media, e, viewer)}${order.show(e)}${e.notes ? `. Note: ${quoteNote(e.notes)}` : ""}`,
+        (e) => `${describeEntry(e.media, e, viewer)}${order.show(e)}${customListsOf(e).length ? `, on custom list${customListsOf(e).length === 1 ? "" : "s"} ${customListsOf(e).join(", ")}` : ""}${e.notes ? `. Note: ${quoteNote(e.notes)}` : ""}`,
       );
       const end = offset + shown.length;
       const head = `${entries.length} match${entries.length === 1 ? "" : "es"} on ${listName}${filter ? ` for ${filter}` : ""}${order.label ? `, ${order.label}` : ""}`;
@@ -1234,7 +1313,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "What to watch or read next",
       description:
         "What the user can watch next: aired episodes they haven't seen for each show they're watching and how long they take, when the next episodes air, shows on hold with episodes left, and the next season of shows they've finished. Pass `anime` to ask about one show (\"what's Frieren about?\", \"when's the next Apothecary Diaries episode?\", \"is there more Frieren?\", \"where can I watch it?\"); that answer also gives its synopsis, genres, studio and the sites streaming it. Use type manga for reading progress, details and sequels. Use order with a title for franchise watch or reading order.",
-      inputSchema: {
+      inputSchema: strict({
         type: mediaType,
         order: z.boolean().optional().describe("Follow the franchise prequel and sequel chain for this title"),
         anime: anime.optional(),
@@ -1243,7 +1322,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .optional()
           .describe('IANA time zone for air times, e.g. "America/New_York". Defaults to the user\'s AniList time zone.'),
         all: z.boolean().optional().describe("List every show; by default long sections are cut short"),
-      },
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe("whats_next", async ({ anime, timeZone, all, type, order }) => {
@@ -1301,7 +1380,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Watch and reading history",
       description:
         "What the user watched and when, from their AniList activity feed: episodes logged, shows finished, started, dropped or put on hold, newest first, in a time range (\"what did I watch this week?\"). Pass `finished: true` for the shows finished in it (\"what did I finish this year?\"), and `anime` for one show's history (\"when did I finish Frieren?\"). Use type manga for reading history and chapter updates. Use following for recent activity from people you follow.",
-      inputSchema: {
+      inputSchema: strict({
         type: mediaType,
         following: z.boolean().optional().describe("Recent public list updates from people I follow, instead of my own history"),
         period: z
@@ -1319,7 +1398,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .string()
           .optional()
           .describe('IANA time zone for dates and times, e.g. "America/New_York". Defaults to the user\'s AniList time zone.'),
-      },
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe("watch_history", async ({ period, anime, finished, timeZone, type, following }) => {
@@ -1375,7 +1454,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Look up cast, people and studios",
       description:
         "Who made a show and who's in it, or what someone has done. find \"cast\" (characters and their voice actors), \"staff\" (director, writer, composer, studio) or \"reviews\" (what AniList users think) take a show's name; \"person\" (a voice actor, director, author, ...), \"character\" and \"studio\" take that name, and list their titles with the ones on the user's list first (\"what else has Frieren's voice actor been in?\" is character Frieren, then the voice actor's ID as person).",
-      inputSchema: {
+      inputSchema: strict({
         find: z.enum(LOOKUPS),
         name: z
           .union([z.string().trim().min(1), z.number().int().positive()])
@@ -1388,7 +1467,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .describe("Order of a person's, character's or studio's titles; newest includes announced ones. Default popularity"),
         limit: z.number().int().min(1).max(LOOKUP_MAX).optional().describe(`Default ${LOOKUP_LIMIT}; 5 for reviews, ${LOOKUP_MAX} for staff`),
         page: z.number().int().min(1).max(100).optional().describe("For results past `limit`"),
-      },
+      }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
     safe("look_up", async ({ find: what, name, type, language, sort, limit, page = 1 }) => {
@@ -1475,7 +1554,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Add to list",
       description:
         "Add an anime (or a manga, with type) to the user's list (plan to watch by default). If it is already on the list, nothing changes; use set_status to move it." + BY_NAME,
-      inputSchema: { anime, type: mediaType, status: status.default("PLANNING"), timeZone: userTimeZone },
+      inputSchema: strict({ anime, type: mediaType, status: status.default("PLANNING"), timeZone: userTimeZone }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     safe("add_to_list", async ({ anime, type, status, timeZone }) => {
@@ -1504,7 +1583,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Set list status",
       description:
         "Change an anime's (or manga's) status on the user's list (watching, completed, dropped, ...). Adds it to the list if it isn't there yet. COMPLETED also sets progress to the last episode or chapter (when the count is known), so use it when the user finished a show or season or watched its finale." + BY_NAME,
-      inputSchema: { anime, type: mediaType, status, timeZone: userTimeZone },
+      inputSchema: strict({ anime, type: mediaType, status, timeZone: userTimeZone }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     safe("set_status", async ({ anime, type, status, timeZone }) => {
@@ -1535,11 +1614,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Rate anime",
       description:
         "Rate an anime (or manga) on the user's list. The score is always out of 10 (decimals like 7.5 allowed; 0 clears the rating), and AniList shows it in the user's own scoring format. Adds the show to the list if needed." + BY_NAME,
-      inputSchema: {
+      inputSchema: strict({
         anime,
         type: mediaType,
         score: z.number().min(0).max(10).describe("Score out of 10. 0 removes the rating."),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     safe("rate_anime", async ({ anime, type, score }) => {
@@ -1572,11 +1651,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       description:
         "Add an anime (or a manga, with type) to the user's AniList favorites, the shows on their profile, or with favorite: false take it out. Favorites are apart from the list: this doesn't add the show to the list or change its entry." +
         BY_NAME,
-      inputSchema: {
+      inputSchema: strict({
         anime,
         type: mediaType,
         favorite: z.boolean().default(true).describe("false to take the show out of the favorites"),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     safe("set_favorite", async ({ anime, type, favorite }) => {
@@ -1727,12 +1806,12 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Mark episodes watched",
       description:
         "Mark the next episode(s) of an anime as watched (or with type \"manga\", the next chapter(s) of a manga as read), counting up from the user's current progress. Finishing the last episode marks the show completed; watching something planned, paused or dropped moves it to watching. If the user finished the show or watched its finale, call set_status with COMPLETED instead." + BY_NAME,
-      inputSchema: {
+      inputSchema: strict({
         anime,
         type: mediaType,
         count: z.number().int().min(1).default(1).describe("How many more episodes were watched (chapters read, for a manga)"),
         timeZone: userTimeZone,
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     safe("mark_episodes_watched", async ({ anime, type, count, timeZone }) =>
@@ -1746,7 +1825,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Set episode progress",
       description:
         "Set exactly how many episodes of an anime the user has watched (e.g. 'I'm on episode 7' -> 7), or \"latest\" when they say they're caught up, so you don't need to look up how many have aired. For a manga, set chapters and/or volumes instead ('I read chapter 74' -> chapters 74). Same completion rules as mark_episodes_watched." + BY_NAME,
-      inputSchema: {
+      inputSchema: strict({
         anime,
         type: mediaType,
         episodes: z
@@ -1759,7 +1838,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .describe('For a manga: total chapters read so far, or "latest" for every chapter of a finished manga'),
         volumes: z.number().int().min(0).optional().describe("For a manga: total volumes read so far"),
         timeZone: userTimeZone,
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     safe("set_progress", async ({ anime, type, episodes, chapters, volumes, timeZone }) => {
@@ -1778,7 +1857,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     .string()
     .regex(/^(\d{4}(-\d{1,2}(-\d{1,2})?)?|clear)$/, 'YYYY-MM-DD, YYYY-MM, YYYY or "clear"')
     .describe('YYYY-MM-DD, or YYYY-MM or YYYY when the user only gives the month or year; "clear" removes it');
-  const updateItem = z.object({
+  const updateItem = strict({
     anime,
     type: mediaType,
     status: status.optional(),
@@ -1938,7 +2017,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       description:
         "Make several list changes in one call: to several shows (\"watched eps 3-5 of JJK and the Dandadan finale\") or several things about one show (\"finished Frieren, 9/10\"). Also the only way to set or correct start and finish dates (\"I actually finished it last March\") and to write the user's private notes on a show. Each update names a show plus any of status, episodes (chapters and volumes, for a manga), watched, score, dates and notes, with the same rules as set_status, set_progress, mark_episodes_watched and rate_anime. Updates that are ambiguous or fail are listed with the reason, and the rest are still saved. For adding many shows (an import), pass addOnly, and dryRun first to check what each name matches." +
         BY_NAME,
-      inputSchema: {
+      inputSchema: strict({
         updates: z
           .array(updateItem)
           .min(1)
@@ -1955,7 +2034,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .optional()
           .describe("Save nothing: say which show each name matches and what would change, so the matches can be checked first"),
         timeZone: userTimeZone,
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     },
     safe("update_shows", async ({ updates, addOnly, dryRun, timeZone }) => {
@@ -2105,14 +2184,14 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     {
       title: "Remove from list",
       description: `${REMOVE_DESCRIPTION} The first call only shows the entry; call again with confirmed: true to remove it.${BY_NAME}`,
-      inputSchema: {
+      inputSchema: strict({
         anime,
         type: mediaType,
         confirmed: z
           .boolean()
           .optional()
           .describe("true on the second call, to remove the entry the first call showed"),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     },
     safe("remove_from_list", async ({ anime, type, confirmed }) => {
@@ -2184,7 +2263,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       title: "Undo",
       description:
         "Undo the latest change(s) AniConnect made to the user's list, newest first, restoring each show exactly as it was: a removed show comes back with its progress, score, dates and notes, a newly added one is removed again, and a favorite added or taken out goes back. Shows changed since on anilist.co are left alone. AniList's activity feed keeps its posts about the undone change.",
-      inputSchema: {
+      inputSchema: strict({
         count: z
           .number()
           .int()
@@ -2192,7 +2271,7 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           .max(10)
           .default(1)
           .describe("How many changes to undo; each earlier tool call that changed the list is one"),
-      },
+      }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     },
     safe("undo", async ({ count }) => {

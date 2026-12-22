@@ -526,7 +526,8 @@ resolveFields("Query", {
       if (these.length) lists.push({ name, isCustomList: false, isSplitCompletedList: false, status, entries: these });
     }
     // An entry on a custom list comes back again in that list.
-    for (const name of ctx.fake.customListNames()) {
+    const types = args.type ? [args.type] : ["ANIME", "MANGA"];
+    for (const name of new Set(types.flatMap((t: string) => ctx.fake.customListNames(t)))) {
       const these = entries.filter((e) => e.customLists?.includes(name));
       if (these.length) lists.push({ name, isCustomList: true, isSplitCompletedList: false, status: null, entries: these });
     }
@@ -765,7 +766,7 @@ resolveFields("MediaList", {
   hiddenFromStatusLists: (e: StoredEntry) => e.hiddenFromStatusLists ?? false,
   // Every custom list the user has, each saying whether this entry is on it.
   customLists: (e: StoredEntry, args, ctx) => {
-    const lists = ctx.fake.customListNames().map((name) => ({ name, enabled: e.customLists?.includes(name) ?? false }));
+    const lists = ctx.fake.customListNames(mediaType(findMedia(e.mediaId))).map((name) => ({ name, enabled: e.customLists?.includes(name) ?? false }));
     return args.asArray ? lists : Object.fromEntries(lists.map((l) => [l.name, l.enabled]));
   },
   media: (e: StoredEntry) => {
@@ -990,14 +991,22 @@ export class FakeAniList {
       id: VIEWER_ID,
       name: this.viewerName,
       siteUrl: `https://anilist.co/user/${this.viewerName}`,
-      mediaListOptions: { scoreFormat: this.scoreFormat },
+      mediaListOptions: {
+        scoreFormat: this.scoreFormat,
+        animeList: { customLists: this.customListNames("ANIME") },
+        mangaList: { customLists: this.customListNames("MANGA") },
+      },
       options: { titleLanguage: this.titleLanguage, timezone: this.timeZone, displayAdultContent: this.displayAdultContent },
     };
   }
 
-  /** The user's custom list names, in the order they first appear. */
-  customListNames(): string[] {
-    return [...new Set([...this.entries.values()].flatMap((e) => e.customLists ?? []))];
+  /** The custom lists the user has made on AniList; ones a test only puts an entry on count too. */
+  customLists: Record<"ANIME" | "MANGA", string[]> = { ANIME: [], MANGA: [] };
+
+  /** The user's custom list names of one type. */
+  customListNames(type: string): string[] {
+    const used = [...this.entries.values()].filter((e) => mediaType(findMedia(e.mediaId)) === type).flatMap((e) => e.customLists ?? []);
+    return [...new Set([...this.customLists[type as "ANIME" | "MANGA"], ...used])];
   }
 
   schedule(mediaId: number, episode: number, airingAt: number) {

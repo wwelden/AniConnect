@@ -333,6 +333,8 @@ export interface Viewer {
   timeZone: string | null;
   /** The account's 18+ content setting. When off, AniList-wide search leaves adult titles out. */
   displayAdultContent: boolean;
+  /** The names of the user's custom lists, in their order. */
+  customLists: Record<MediaType, string[]>;
 }
 
 export class AniListError extends Error {
@@ -960,10 +962,14 @@ export class AniListClient {
       Viewer: {
         id: number;
         name: string;
-        mediaListOptions: { scoreFormat: ScoreFormat };
+        mediaListOptions: {
+          scoreFormat: ScoreFormat;
+          animeList: { customLists: string[] | null } | null;
+          mangaList: { customLists: string[] | null } | null;
+        };
         options: { titleLanguage: TitleLanguage | null; timezone: string | null; displayAdultContent: boolean | null } | null;
       };
-    }>(`query { Viewer { id name mediaListOptions { scoreFormat } options { titleLanguage timezone displayAdultContent } } }`).then(
+    }>(`query { Viewer { id name mediaListOptions { scoreFormat animeList { customLists } mangaList { customLists } } options { titleLanguage timezone displayAdultContent } } }`).then(
       (data) => ({
         id: data.Viewer.id,
         name: data.Viewer.name,
@@ -972,6 +978,10 @@ export class AniListClient {
         titleLanguage: data.Viewer.options?.titleLanguage ?? "ROMAJI",
         timeZone: parseTimeZone(data.Viewer.options?.timezone),
         displayAdultContent: data.Viewer.options?.displayAdultContent ?? false,
+        customLists: {
+          ANIME: data.Viewer.mediaListOptions.animeList?.customLists ?? [],
+          MANGA: data.Viewer.mediaListOptions.mangaList?.customLists ?? [],
+        },
       }));
   }
 
