@@ -1,7 +1,7 @@
 /** What the user likes, measured against their own average, and the picks made from it. */
 import { beforeEach, describe, expect, test } from "bun:test";
-import { forgetTagCollection, type ListItem, type ListStatus } from "../src/anilist";
-import { tasteOf } from "../src/taste";
+import { forgetTagCollection, type ListItem, type ListStatus, type Media } from "../src/anilist";
+import { sameShow, tasteOf } from "../src/taste";
 import { PERSONA } from "./fixtures/persona";
 import { connect, type Connected } from "./support/connect";
 import { catalog, FakeAniList } from "./support/fake-anilist";
@@ -64,6 +64,32 @@ describe("taste", () => {
       { name: "Nudity", category: "Theme-Other", isAdult: true },
     ];
     expect(tasteOf([a!, b!], tags, known).tags.map((t) => t.name)).toEqual(["Iyashikei", "War"]);
+  });
+});
+
+describe("one of each show", () => {
+  const show = (id: number, romaji: string, related: number[] = []) =>
+    ({ id, title: { romaji, english: null, native: null }, relations: { edges: related.map((n) => ({ relationType: "SIDE_STORY", node: { id: n } })) } }) as unknown as Media;
+  const same = (a: string, b: string) => sameShow(show(1, a), show(2, b)) && sameShow(show(2, b), show(1, a));
+
+  test("titles that only start alike are different shows", () => {
+    expect(same("Kimi no Na wa.", "Kimi no Suizou wo Tabetai")).toBe(false);
+    expect(same("Boku no Hero Academia", "Boku no Kokoro no Yabai Yatsu")).toBe(false);
+    expect(same("Monster", "Monster Musume no Iru Nichijou")).toBe(false);
+  });
+
+  test("seasons, parts, films and subtitles are the same show", () => {
+    expect(same("Shingeki no Kyojin", "Shingeki no Kyojin Season 3 Part 2")).toBe(true);
+    expect(same("Shingeki no Kyojin Season 2", "Shingeki no Kyojin Season 3")).toBe(true);
+    expect(same("Mob Psycho 100 II", "Mob Psycho 100")).toBe(true);
+    expect(same("Haikyuu!! 2nd Season", "Haikyuu!!")).toBe(true);
+    expect(same("Kimetsu no Yaiba: Yuukaku-hen", "Kimetsu no Yaiba: Hashira Geiko-hen")).toBe(true);
+  });
+
+  test("so are ones AniList relates, to each other or to the same title", () => {
+    expect(sameShow(show(1, "Bakemonogatari", [2]), show(2, "Kizumonogatari"))).toBe(true);
+    expect(sameShow(show(1, "Bakemonogatari", [9]), show(2, "Kizumonogatari", [9]))).toBe(true);
+    expect(sameShow(show(1, "Bakemonogatari", [8]), show(2, "Kizumonogatari", [9]))).toBe(false);
   });
 });
 

@@ -679,19 +679,19 @@ type CreditEdge = {
 type CreditConnection = { pageInfo?: { hasNextPage: boolean | null } | null; edges: CreditEdge[] } | null;
 
 /**
- * One kind of someone's titles, twice: a page of all of them, and the ones on the user's list.
+ * One kind of someone's titles, twice: a page of all of them, and the same page of the ones on the user's list.
  * Both hang off the person, so AniList charges nothing for them (see RequestOptions).
  */
 function creditFields(name: string, field: string, args: string, edge: string): string {
   return `${name}: ${field}(sort: $sort, page: $page, perPage: $perPage${args}) { pageInfo { hasNextPage } edges { ${edge} node { ${CREDIT_MEDIA} } } }
-    ${name}Mine: ${field}(sort: $sort, onList: true, perPage: 25${args}) { edges { ${edge} node { ${CREDIT_MEDIA} } } }`;
+    ${name}Mine: ${field}(sort: $sort, onList: true, page: $page, perPage: 25${args}) { pageInfo { hasNextPage } edges { ${edge} node { ${CREDIT_MEDIA} } } }`;
 }
 
 function readCredits(source: Record<string, unknown>, name: string, as: (e: CreditEdge) => (string | null)[]): Credits {
   const all = source[name] as CreditConnection;
   const mine = source[`${name}Mine`] as CreditConnection;
   const read = (c: CreditConnection) => (c?.edges ?? []).map((e) => ({ media: e.node, as: as(e) }));
-  return { all: read(all), mine: read(mine), hasNextPage: Boolean(all?.pageInfo?.hasNextPage) };
+  return { all: read(all), mine: read(mine), hasNextPage: Boolean(all?.pageInfo?.hasNextPage || mine?.pageInfo?.hasNextPage) };
 }
 
 const NAME_FIELDS = "id name { full native alternative }";

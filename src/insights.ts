@@ -21,7 +21,8 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
   // A recap counts each title once: AniList doesn't say when it was rewatched.
   const again = (e: ListItem) => (year ? 0 : rewatched(e));
   const units = rows.reduce((n, e) => n + e.progress + again(e), 0);
-  const repeats = rows.reduce((n, e) => n + again(e), 0);
+  // While a rewatch is under way, the entry's own progress is the repeat, and the first run is in `again`.
+  const repeats = rows.reduce((n, e) => n + (e.status === "REPEATING" && !year ? again(e) - (total(e.media) ?? 0) + e.progress : again(e)), 0);
   const minutes = rows.reduce((n, e) => n + (e.progress + again(e)) * (e.media.duration ?? 0), 0);
   lines.push(
     type === "MANGA"

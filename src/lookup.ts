@@ -76,6 +76,7 @@ export async function lookUpShow(client: AniListClient, viewer: Viewer, find: Sh
   }
   if (find === "staff") {
     const { edges, studios, hasNextPage } = await client.staffOf(media.id, limit, page);
+    if (!edges.length && page > 1) return `No more staff for ${title}.`;
     if (!edges.length && !studios.length) return `AniList lists no staff for ${title}.`;
     const studio = (main: boolean) => studios.filter((s) => s.isMain === main).map((s) => `${s.node.name} [${s.node.id}]`).join(", ");
     const lines = [`Staff of ${title}:`];
@@ -193,7 +194,7 @@ function titles(credits: Credit[], viewer: Viewer): { media: Media; as: string[]
   return [...byId.values()];
 }
 
-/** The titles on the user's list, then a page of the rest. */
+/** A page of the titles on the user's list, then a page of the rest. */
 function creditLines(heading: string, credits: Credits, viewer: Viewer, options: NameLookupOptions): string[] {
   const line = ({ media, as }: { media: Media; as: string[] }) => {
     const score = media.averageScore ? `, AniList score ${media.averageScore}%` : "";
@@ -204,7 +205,7 @@ function creditLines(heading: string, credits: Credits, viewer: Viewer, options:
   const mine = titles(credits.mine, viewer).filter((t) => t.media.mediaListEntry);
   const rest = titles(credits.all, viewer).filter((t) => !t.media.mediaListEntry);
   const lines: string[] = [];
-  if (options.page === 1 && mine.length) {
+  if (mine.length) {
     lines.push(`${heading}, on your list:`, ...mine.slice(0, MINE_SHOWN).map(line));
     if (mine.length > MINE_SHOWN) lines.push(`- and more on your list: ${mine.slice(MINE_SHOWN).map((t) => displayTitle(t.media.title, viewer.titleLanguage)).join("; ")}`);
   }

@@ -298,7 +298,7 @@ export const CASES: EvalCase[] = [
   { id: "lookup-voice-elsewhere", prompt: "Anya's voice actor in Spy x Family sounds familiar. Have I heard them in anything else?", idealCalls: 2,
     expect: { readOnly: true, tools: ["look_up"], mentions: ["Tanezaki", "Mob Psycho", "Frieren"] } },
   { id: "lookup-director", prompt: "who directed Frieren?", idealCalls: 1,
-    expect: { readOnly: true, tools: ["look_up"], mentions: ["Saitou"] } },
+    expect: { readOnly: true, tools: ["look_up"], mentions: ["Keiichir"] } },
   { id: "lookup-studio", prompt: "what else has MAPPA made that I haven't seen?", idealCalls: 1,
     expect: { readOnly: true, tools: ["look_up"], mentions: ["Chainsaw Man"] } },
   { id: "lookup-reviews", prompt: "what do people on AniList say about Frieren? any criticism?", idealCalls: 1,

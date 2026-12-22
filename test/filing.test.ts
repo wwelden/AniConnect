@@ -45,6 +45,38 @@ describe("custom lists", () => {
     expect(entry(BOCCHI)).toMatchObject({ status: "PLANNING", customLists: ["Comfort Shows"], startedAt: NO_DATE });
   });
 
+  test("a show not on the list with a date is finished or started, not planned", async () => {
+    const { update, entry } = await setup();
+    await update({ anime: "bocchi the rock", completedAt: "2023-03", addToLists: ["Comfort Shows"] });
+    expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, startedAt: NO_DATE, completedAt: { year: 2023, month: 3, day: null } });
+    const other = await setup();
+    await other.update({ anime: "bocchi the rock", startedAt: "2026-11-01", private: true });
+    expect(other.entry(BOCCHI)).toMatchObject({ status: "CURRENT", progress: 0, startedAt: { year: 2026, month: 11, day: 1 } });
+  });
+
+  test("one hidden from the status lists doesn't vanish with its last custom list", async () => {
+    const { update, call, entry, fake } = await setup();
+    fake.entries.get(FRIEREN)!.hiddenFromStatusLists = true;
+    const r = await update({ anime: "frieren", removeFromLists: ["Seasonal"] });
+    expect(r.text).toContain("shown under Completed again");
+    expect(entry(FRIEREN)).toMatchObject({ customLists: [], hiddenFromStatusLists: false });
+    await call("undo");
+    expect(entry(FRIEREN)).toMatchObject({ customLists: ["Seasonal"], hiddenFromStatusLists: true });
+    // On another list, it stays hidden.
+    fake.entries.get(FRIEREN)!.customLists = ["Seasonal", "Comfort Shows"];
+    const next = await connect(fake);
+    await next.call("update_shows", { updates: [{ anime: "frieren", removeFromLists: ["Seasonal"] }] });
+    expect(entry(FRIEREN)).toMatchObject({ customLists: ["Comfort Shows"], hiddenFromStatusLists: true });
+  });
+
+  test("a batch naming a list the user doesn't have reads the settings again once", async () => {
+    const { call, fake } = await setup();
+    const updates = ["frieren", "bocchi the rock", "dandadan", "chainsaw man"].map((anime) => ({ anime, addToLists: ["Favourites 2025"] }));
+    const r = await call("update_shows", { updates, dryRun: true });
+    expect(r.text.match(/No custom anime list/g)).toHaveLength(4);
+    expect(fake.calls.filter((c) => /\bViewer\b/.test(c.query))).toHaveLength(2);
+  });
+
   test("a list the user doesn't have changes nothing and names theirs", async () => {
     const { update, fake } = await setup();
     const r = await update({ anime: "frieren", addToLists: ["Best Ever"], score: 10 });
@@ -112,6 +144,22 @@ describe("rewatches", () => {
     await update({ anime: "bocchi the rock", rewatches: 2 });
     expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2, startedAt: NO_DATE, completedAt: NO_DATE });
   });
+});
+
+test("an import with a rewatch count is completed too, and says the count once", async () => {
+  const { update, entry } = await setup();
+  const r = await update({ anime: "bocchi the rock", rewatches: 2 }, { addOnly: true });
+  expect(entry(BOCCHI)).toMatchObject({ status: "COMPLETED", progress: 12, repeat: 2, startedAt: NO_DATE, completedAt: NO_DATE });
+  expect(r.text).toContain("rewatches 0 -> 2");
+  expect(r.text).not.toContain("Rewatch count is now");
+});
+
+test("an import doesn't take a manga for a missing anime", async () => {
+  const fake = new FakeAniList().seed([{ anime: "Oyasumi Punpun", status: "CURRENT", progress: 10 }]);
+  const { call } = await connect(fake);
+  const r = await call("update_shows", { updates: [{ anime: "oyasumi punpun" }], addOnly: true });
+  expect(r.text).not.toContain("Already on your list");
+  expect(fake.writes).toEqual([]);
 });
 
 test("a dry run says all of it and saves nothing", async () => {

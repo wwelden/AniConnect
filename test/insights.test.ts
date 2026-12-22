@@ -31,8 +31,9 @@ describe("stats count what was rewatched", () => {
     expect(await stats({}, { repeat: 2 })).toContain(`Watched: 84 episodes, 56 of them rewatches, ~${hours(84)} hours`);
   });
 
-  test("partway through the first rewatch: the first time through counts too", async () => {
-    expect(await stats({ status: "REPEATING", progress: 5 })).toContain("Watched: 33 episodes, 28 of them rewatches");
+  test("partway through a rewatch: the first time through counts too, and isn't the rewatch", async () => {
+    expect(await stats({ status: "REPEATING", progress: 5 })).toContain("Watched: 33 episodes, 5 of them rewatches");
+    expect(await stats({ status: "REPEATING", progress: 5 }, { repeat: 1 })).toContain("Watched: 61 episodes, 33 of them rewatches");
   });
 
   test("a yearly recap counts each title once, as nothing says when it was rewatched", async () => {

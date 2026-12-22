@@ -7,8 +7,7 @@
  */
 import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Recommendation, type TagName, type TagRank, type Viewer } from "./anilist";
 import { checkTags } from "./browse";
-import { describeEntry, displayTitle } from "./logic";
-import { sameFranchise } from "./resolve";
+import { describeEntry, displayTitle, normalize } from "./logic";
 
 /** Where an average starts before the user's own ratings move it: about AniList's, out of 10. */
 const PRIOR_MEAN = 7;
@@ -150,6 +149,33 @@ const SCORE_WEIGHT = 1.5;
 /** With this many ratings, the user's taste counts in full; with fewer, in proportion. */
 const ENOUGH_RATINGS = 20;
 
+/** Words that start what a title says about which part of a show it is. */
+const PART = /^(season|part|cour|final|movie|film|ova|specials?|\d+(st|nd|rd|th)|ii|iii|iv)$/;
+
+/** A show's own titles without their subtitle or season: "Kaguya-sama: Love is War -Ultra Romantic-" is "kaguya sama". */
+function showNames(m: Media): string[] {
+  return [m.title.romaji, m.title.english].filter((t): t is string => Boolean(t)).map((t) => {
+    const words = normalize(t.split(/: | [-–] /)[0]!).split(" ");
+    const part = words.findIndex((w, i) => i > 0 && PART.test(w));
+    return (part < 0 ? words : words.slice(0, part)).join(" ");
+  });
+}
+
+const related = (m: Media) =>
+  new Set((m.relations?.edges ?? []).filter((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER").map((e) => e.node.id));
+
+/**
+ * Whether two titles are parts of one show, for recommending only one: AniList relates them, to each
+ * other or to the same third title, or one's name is the other's or how it begins. Titles that only
+ * start alike aren't ("Kimi no Na wa." and "Kimi no Suizou wo Tabetai").
+ */
+export function sameShow(a: Media, b: Media): boolean {
+  const [ra, rb] = [related(a), related(b)];
+  if (ra.has(b.id) || rb.has(a.id) || [...ra].some((id) => rb.has(id))) return true;
+  const begins = (x: string, y: string) => x.includes(" ") && y.startsWith(`${x} `);
+  return showNames(a).some((x) => x && showNames(b).some((y) => x === y || begins(x, y) || begins(y, x)));
+}
+
 /** The shows the user likes most, one of each franchise: their best rated, else the last they finished. */
 function bestLoved(entries: ListItem[]): { entry: ListItem; weight: number }[] {
   const { of, rated } = evidence(entries);
@@ -161,7 +187,7 @@ function bestLoved(entries: ListItem[]): { entry: ListItem; weight: number }[] {
   const loved: typeof liked = [];
   for (const l of liked) {
     if (loved.length >= LOVED) break;
-    if (!loved.some((o) => sameFranchise([o.entry.media, l.entry.media]))) loved.push(l);
+    if (!loved.some((o) => sameShow(o.entry.media, l.entry.media))) loved.push(l);
   }
   return loved;
 }
@@ -286,7 +312,7 @@ export async function picks(
   const shown: typeof ranked = [];
   for (const r of ranked) {
     if (shown.length >= limit) break;
-    if (!shown.some((o) => sameFranchise([o.media, r.media]))) shown.push(r);
+    if (!shown.some((o) => sameShow(o.media, r.media))) shown.push(r);
   }
 
   const best = Math.max(0, taste.genres[0]?.value ?? 0, taste.tags[0]?.value ?? 0);

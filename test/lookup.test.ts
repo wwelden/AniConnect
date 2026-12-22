@@ -43,6 +43,7 @@ describe("a show", () => {
     const { text } = await lookUp({ find: "staff", name: "frieren" });
     expect(text).toContain("Animation studio: MADHOUSE [11]");
     expect(text).toContain("Director: Keiichirou Saitou [134254]");
+    expect((await lookUp({ find: "staff", name: "frieren", page: 9 })).text).toMatch(/No more staff for Frieren: .+ \[154587\]\.$/);
   });
 
   test("reviews: how scores spread, then the most upvoted, without who wrote them", async () => {
@@ -108,6 +109,19 @@ describe("a name", () => {
     expect(text).toContain(", announced");
     expect(text.match(/^- /gm)).toHaveLength(3);
     expect(text).toMatch(/\n\d+ more here: pass limit \d+(; then page 2)?\.$/);
+  });
+
+  test("more of the user's shows than one page holds are all reached, page by page", async () => {
+    const ANIPLEX = 17;
+    const theirs = catalog.filter((m) => (m as any).studios?.edges.some((e: any) => e.node.id === ANIPLEX && !e.isMain) && !m.isAdult).map((m) => m.id);
+    expect(theirs.length).toBeGreaterThan(25);
+    const fake = new FakeAniList().seed(theirs.map((anime) => ({ anime, status: "COMPLETED" as const })));
+    const { text } = await lookUp({ find: "studio", name: ANIPLEX }, fake);
+    expect(text).toContain("on your list:");
+    expect(text).toContain("More: page 2.");
+    const { text: second } = await lookUp({ find: "studio", name: ANIPLEX, page: 2 }, fake);
+    expect(second).toContain("on your list:");
+    expect(second).not.toContain("No more titles");
   });
 
   test("a producer's shows are the ones it produced", async () => {
