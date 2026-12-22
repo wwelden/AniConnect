@@ -357,6 +357,15 @@ export class RateLimitError extends AniListError {
 
 export type ListItem = ListEntry & { media: Media };
 
+/** Another user's entry, as far as a comparison needs it. */
+export interface ComparedEntry {
+  mediaId: number;
+  status: ListStatus;
+  /** Out of 10; 0 means unrated. */
+  score: number;
+  media: Pick<Media, "id" | "type" | "title" | "format" | "seasonYear" | "startDate" | "averageScore" | "isAdult"> | null;
+}
+
 /** A show's place among the user's AniList favorites (AniList's `isFavourite`, `isFavouriteBlocked`). */
 export interface FavoriteState {
   isFavorite: boolean;
@@ -1482,16 +1491,24 @@ export class AniListClient {
   }
 
   /** Compare only visible entries. Never request another user's notes or custom list names. */
-  async comparisonList(userName: string, type: MediaType) {
-    type Row = { mediaId: number; status: ListStatus; score: number; private: boolean };
+  async comparisonList(userName: string, type: MediaType): Promise<Map<number, ComparedEntry>> {
+    type Row = ComparedEntry & { private: boolean };
     const { MediaListCollection: collection } = await this.request<{
       MediaListCollection: { lists: { entries: Row[] }[]; hasNextChunk: boolean } | null;
     }>(`query ($userName: String, $type: MediaType) {
       MediaListCollection(userName: $userName, type: $type) {
         hasNextChunk
-        lists { entries { mediaId status score(format: POINT_10_DECIMAL) private } }
+        lists { entries {
+          mediaId status score(format: POINT_10_DECIMAL) private
+          media { id type title { romaji english native } format seasonYear startDate { year month day } averageScore isAdult }
+        } }
       }
-    }`, { userName, type });
+    }`, { userName, type }).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) {
+        throw new AniListError(`AniList has no user "${userName}", or their list isn't public. Check the username on their profile's address (anilist.co/user/...).`, 404);
+      }
+      throw err;
+    });
     if (!collection) throw new Error("No visible list for that AniList username.");
     if (collection.hasNextChunk) throw new Error("AniList returned a partial list. Can't compare reliably.");
     return new Map(collection.lists.flatMap(l => l.entries).filter(e => !e.private).map(e => [e.mediaId, e]));

@@ -518,8 +518,11 @@ resolveFields("Query", {
     if (args.userId == null && args.userName == null) {
       throw new FakeError("validation", 400, { userId: ["The user id field is required when user name is not present."] });
     }
-    if (!isViewer(args.userId, args.userName, ctx)) throw notFound();
-    const entries = [...ctx.fake.entries.values()].filter(entryFilter(args, ctx));
+    const friend = args.userName == null ? undefined : ctx.fake.friends.get(args.userName.toLowerCase());
+    if (!friend && !isViewer(args.userId, args.userName, ctx)) throw new FakeError("User not found", 404);
+    // Someone else's private entries never come back.
+    const theirs = [...(friend?.values() ?? [])].filter((e) => !e.private && (args.type == null || args.type === mediaType(findMedia(e.mediaId))));
+    const entries = friend ? theirs : [...ctx.fake.entries.values()].filter(entryFilter(args, ctx));
     const lists: { name: string; isCustomList: boolean; isSplitCompletedList: boolean; status: ListStatus | null; entries: StoredEntry[] }[] = [];
     for (const [status, name] of STATUS_LISTS) {
       const these = entries.filter((e) => e.status === status && !e.hiddenFromStatusLists);
@@ -955,10 +958,20 @@ export class FakeAniList {
     public viewerName = "tester",
   ) {}
 
-  seed(list: SeedEntry[]): this {
+  /** Other users' lists, by lower-case username. */
+  friends = new Map<string, Map<number, StoredEntry>>();
+
+  /** Another user's list, to compare with. */
+  seedFriend(name: string, list: SeedEntry[]): this {
+    const entries = new Map<number, StoredEntry>();
+    this.friends.set(name.toLowerCase(), entries);
+    return this.seed(list, entries);
+  }
+
+  seed(list: SeedEntry[], entries = this.entries): this {
     for (const s of list) {
       const m = findMedia(s.anime);
-      this.entries.set(m.id, {
+      entries.set(m.id, {
         id: this.nextEntryId++,
         mediaId: m.id,
         status: s.status,

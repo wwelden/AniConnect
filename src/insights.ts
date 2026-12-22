@@ -1,5 +1,5 @@
 import { typeOf, type AniListClient, type ListItem, type Media, type MediaType, type Viewer } from "./anilist";
-import { describeEntry, displayTitle, statusLabel } from "./logic";
+import { describeEntry, displayTitle, releaseYear, statusLabel, total } from "./logic";
 import { tasteOf } from "./taste";
 import { aboutLines } from "./whatsnext";
 
@@ -18,10 +18,15 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
   lines.push([...counts].map(([k, n]) => `${k} ${n}`).join(" · "));
-  const progress = rows.reduce((n, e) => n + e.progress, 0);
-  const minutes = rows.reduce((n, e) => n + e.progress * (e.media.duration ?? 0), 0);
+  // A recap counts each title once: AniList doesn't say when it was rewatched.
+  const again = (e: ListItem) => (year ? 0 : rewatched(e));
+  const units = rows.reduce((n, e) => n + e.progress + again(e), 0);
+  const repeats = rows.reduce((n, e) => n + again(e), 0);
+  const minutes = rows.reduce((n, e) => n + (e.progress + again(e)) * (e.media.duration ?? 0), 0);
   lines.push(
-    `Current progress across these titles: ${progress} ${type === "MANGA" ? "chapters" : "episodes, ~" + (minutes / 60).toFixed(1) + " hours where runtime is known"}.`,
+    type === "MANGA"
+      ? `Read: ${units} chapters${repeats ? `, ${repeats} of them rereads` : ""}.`
+      : `Watched: ${units} episodes${repeats ? `, ${repeats} of them rewatches` : ""}, ~${(minutes / 60).toFixed(1)} hours where runtime is known.`,
   );
   const rated = rows.filter((e) => e.score > 0).sort((a, b) => b.score - a.score);
   if (rated.length) {
@@ -61,6 +66,38 @@ export function report(entries: ListItem[], viewer: Viewer, type: MediaType, yea
   return lines.join("\n");
 }
 
+/**
+ * Episodes (a manga's chapters) seen besides the entry's own progress: a full run for each
+ * rewatch, and while one is under way, for the first time through too.
+ */
+function rewatched(e: ListItem): number {
+  const runs = (e.repeat ?? 0) + (e.status === "REPEATING" ? 1 : 0);
+  return runs * (total(e.media) ?? (e.status === "COMPLETED" ? e.progress : 0));
+}
+
+/** Ratings two people share before how alike they are is worth a number. */
+const ENOUGH_SHARED = 5;
+/** Points out of 10 between two ratings that make a disagreement. */
+const DISAGREEMENT = 2;
+/** What someone gives a title they'd recommend. */
+const LOVED_SCORE = 8;
+
+/** How far two people's ratings rise and fall together, -1 to 1; undefined when either rates everything alike. */
+function correlation(pairs: [number, number][]): number | undefined {
+  const mean = (i: 0 | 1) => pairs.reduce((n, p) => n + p[i], 0) / pairs.length;
+  const [a, b] = [mean(0), mean(1)];
+  const sum = (f: (p: [number, number]) => number) => pairs.reduce((n, p) => n + f(p), 0);
+  const spread = Math.sqrt(sum((p) => (p[0] - a) ** 2) * sum((p) => (p[1] - b) ** 2));
+  return spread > 1e-9 ? sum((p) => (p[0] - a) * (p[1] - b)) / spread : undefined;
+}
+
+function alike(r: number): string {
+  if (r >= 0.6) return "you like the same things";
+  if (r >= 0.3) return "you mostly agree";
+  if (r > -0.2) return "what one of you likes says little about the other";
+  return "you tend to like opposite things";
+}
+
 export async function compare(client: AniListClient, viewer: Viewer, type: MediaType, username: string) {
   const [mine, theirs] = await Promise.all([client.getMyList(undefined, type), client.comparisonList(username, type)]);
   const common = mine.filter(
@@ -69,6 +106,7 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
   const planned = common.filter((e) => e.status === "PLANNING" && theirs.get(e.media.id)!.status === "PLANNING");
   const scored = common.filter((e) => e.score && theirs.get(e.media.id)!.score);
   const gap = (e: ListItem) => Math.abs(e.score - theirs.get(e.media.id)!.score);
+  const shared = (e: ListItem) => theirs.get(e.media.id)!;
   const names = (list: ListItem[]) =>
     list
       .slice(0, 10)
@@ -79,10 +117,34 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
     lines.push(
       `Mean rating difference: ${(scored.reduce((n, e) => n + gap(e), 0) / scored.length).toFixed(2)}/10 across ${scored.length} shared ratings.`,
     );
-    const liked = scored.filter((e) => Math.min(e.score, theirs.get(e.media.id)!.score) >= 8);
-    if (liked.length) lines.push("Both rated 8 or higher: " + names(liked));
+    const r = scored.length >= ENOUGH_SHARED ? correlation(scored.map((e) => [e.score, shared(e).score])) : undefined;
+    if (r !== undefined) lines.push(`How alike: ${alike(r)} (your ratings correlate ${r.toFixed(2)}, where 1 is in step and 0 unrelated).`);
+    const liked = scored
+      .filter((e) => Math.min(e.score, shared(e).score) >= LOVED_SCORE)
+      .sort((a, b) => b.score + shared(b).score - (a.score + shared(a).score));
+    if (liked.length) lines.push(`Both rated ${LOVED_SCORE} or higher: ${names(liked)}`);
+    const apart = scored.filter((e) => gap(e) >= DISAGREEMENT).sort((a, b) => gap(b) - gap(a));
+    if (apart.length) {
+      const each = apart.slice(0, 5).map((e) => `${displayTitle(e.media.title, viewer.titleLanguage)} (you ${e.score}, them ${shared(e).score})`);
+      lines.push(`Biggest disagreements: ${each.join(", ")}`);
+    }
   } else lines.push("No shared ratings yet.");
   lines.push(`Both planning (${planned.length}): ${names(planned) || "none"}`);
+  // What they loved that the user hasn't started: the ones worth asking them about.
+  const statusOf = new Map(mine.map((e) => [e.media.id, e.status]));
+  const loved = [...theirs.values()]
+    .filter((t) => t.media && t.score >= LOVED_SCORE && (viewer.displayAdultContent || !t.media.isAdult))
+    .filter((t) => (statusOf.get(t.mediaId) ?? "PLANNING") === "PLANNING")
+    .sort((a, b) => b.score - a.score || (b.media!.averageScore ?? 0) - (a.media!.averageScore ?? 0) || a.mediaId - b.mediaId);
+  if (loved.length) {
+    const verb = type === "MANGA" ? "read" : "seen";
+    lines.push(`${username} rated ${LOVED_SCORE} or higher and you haven't ${verb} (${loved.length}${loved.length > 10 ? ", the top 10" : ""}):`);
+    for (const t of loved.slice(0, 10)) {
+      const m = t.media!;
+      const about = [m.format, releaseYear(m)].filter(Boolean).join(", ");
+      lines.push(`- [${m.id}] ${displayTitle(m.title, viewer.titleLanguage)}${about ? ` (${about})` : ""}: they gave ${t.score}/10${statusOf.has(t.mediaId) ? ", on your plan to " + (type === "MANGA" ? "read" : "watch") : ""}`);
+    }
+  }
   return lines.join("\n");
 }
 
