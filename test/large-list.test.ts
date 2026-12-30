@@ -81,25 +81,34 @@ describe("a list of 3,000 shows (R5.3)", async () => {
     await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
     await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
 
-    const runs = 10;
-    const warmStart = performance.now();
-    for (let i = 0; i < runs; i++) {
-      const r = await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
-      if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
-      expect(r.media.id).toBe(expectedId);
-    }
-    const warmMs = performance.now() - warmStart;
+    const median = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    };
 
-    const coldStart = performance.now();
+    const runs = 10;
+    const warmTimes: number[] = [];
+    const coldTimes: number[] = [];
     for (let i = 0; i < runs; i++) {
-      const r = await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
-      if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
-      expect(r.media.id).toBe(expectedId);
+      const warmStart = performance.now();
+      const warmRes = await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
+      warmTimes.push(performance.now() - warmStart);
+      if (warmRes.kind !== "match") throw new Error(`expected a match, got ${warmRes.kind}: ${warmRes.why}`);
+      expect(warmRes.media.id).toBe(expectedId);
+
+      const coldStart = performance.now();
+      const coldRes = await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
+      coldTimes.push(performance.now() - coldStart);
+      if (coldRes.kind !== "match") throw new Error(`expected a match, got ${coldRes.kind}: ${coldRes.why}`);
+      expect(coldRes.media.id).toBe(expectedId);
     }
-    const coldMs = performance.now() - coldStart;
+
+    const warmMedian = median(warmTimes);
+    const coldMedian = median(coldTimes);
 
     // Sharing m.title across fresh wrappers avoids re-normalizing all 3,000 titles each call
-    expect(warmMs).toBeLessThan(coldMs * 0.75);
-    expect(warmMs / runs).toBeLessThan(100);
+    expect(warmMedian).toBeLessThan(coldMedian * 0.75);
+    expect(warmMedian).toBeLessThan(100);
   });
 });

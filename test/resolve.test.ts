@@ -1891,10 +1891,10 @@ describe("batched relation fetches in showGroups and sequelsReached", () => {
     expect(longCalls.length).toBeLessThanOrEqual(15);
   });
 
-  test("sequelsReached skips getRelated when an already-known frontier node reaches all wanted sequels", async () => {
+  test("sequelsReached skips getRelated when a leading already-known frontier node reaches all wanted sequels", async () => {
     const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
     const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
-    // Frontier has a1 (missing relations) before a2 (already carries relations from search leading straight to rival 21)
+    // Frontier has a2 (already carries relations from search leading straight to rival 21) BEFORE a1 (missing relations)
     const a1Bare = show(1, "Orion", { mediaListEntry: completed });
     const a2Bare = show(2, "Orion", { mediaListEntry: completed });
     const a2WithRelations = { ...a2Bare, relations: { edges: [edge(21)] } };
@@ -1902,7 +1902,7 @@ describe("batched relation fetches in showGroups and sequelsReached", () => {
 
     const calls: number[][] = [];
     const source: AnimeSource = {
-      listMedia: async () => [a1Bare, a2Bare],
+      listMedia: async () => [a2Bare, a1Bare],
       search: async () => [a2WithRelations, rival],
       getRelated: async (ids) => {
         calls.push([...ids]);
@@ -1913,6 +1913,48 @@ describe("batched relation fetches in showGroups and sequelsReached", () => {
     const r = await resolveAnime("orion", "progress", source, "ENGLISH");
     expect(r.kind === "match" && r.media.id).toBe(21);
     expect(calls).toEqual([]);
+  });
+
+  test("sequelsReached enforces the 15-node cap in exact frontier order before consulting later known nodes", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    const runWithNode13Edges = async (node13Edges: ReturnType<typeof edge>[]) => {
+      const a1 = show(1, "Altair", { mediaListEntry: completed });
+      const rival = show(21, "Altair", { startDate: { year: 2025, month: 1, day: 1 }, relations: { edges: [] } });
+      // Chain 1 -> 2 -> ... -> 12 -> [13, 14] (seen.size === 14); 14 is already known and leads to rival 21,
+      // while earlier sibling 13 is unfetched.
+      const searchChain: Media[] = [];
+      for (let id = 1; id <= 12; id++) {
+        const base = id === 1 ? a1 : show(id, `Mid ${id}`);
+        searchChain.push({
+          ...base,
+          relations: { edges: id < 12 ? [edge(id + 1)] : [edge(13), edge(14)] },
+        });
+      }
+      const known14 = { ...show(14, "Mid 14"), relations: { edges: [edge(21)] } };
+      const fetched13 = { ...show(13, "Mid 13"), relations: { edges: node13Edges } };
+      const calls: number[][] = [];
+      const source: AnimeSource = {
+        listMedia: async () => [a1],
+        search: async () => [...searchChain, known14, rival],
+        getRelated: async (ids) => {
+          calls.push([...ids]);
+          return ids.flatMap((id) => (id === 13 ? [fetched13] : []));
+        },
+      };
+      const res = await resolveAnime("altair", "progress", source, "ENGLISH");
+      return { res, calls };
+    };
+
+    // With 13 -> 15, expanding 13 first hits the 15-node cap before 14 is expanded -> completed show 1 stays
+    const capped = await runWithNode13Edges([edge(15)]);
+    expect(capped.res.kind === "match" && capped.res.media.id).toBe(1);
+    expect(capped.calls).toEqual([[13]]);
+
+    // Removing 13 -> 15 leaves seen.size === 14 after expanding 13, so 14 expands and reaches rival 21
+    const reached = await runWithNode13Edges([]);
+    expect(reached.res.kind === "match" && reached.res.media.id).toBe(21);
+    expect(reached.calls).toEqual([[13]]);
   });
 
   test("sequelsReached preserves frontier order so a later known anchor with >=15 sequels cannot starve an earlier unfetched anchor", async () => {

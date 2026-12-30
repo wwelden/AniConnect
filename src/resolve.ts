@@ -1474,16 +1474,6 @@ async function sequelsReached(from: Media[], wanted: number[], source: AnimeSour
       i++;
     }
     if (i < frontier.length && found.size < wantedSet.size && seen.size < 15) {
-      // Peek later already-known frontier nodes without mutating `seen`/`next`: if they already
-      // reach every wanted sequel, return immediately without an unnecessary `getRelated` call.
-      const knownFound = new Set(found);
-      for (let j = i + 1; j < frontier.length; j++) {
-        for (const e of known.get(frontier[j]!)?.relations?.edges ?? []) {
-          if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
-          if (!seen.has(e.node.id) && wantedSet.has(e.node.id)) knownFound.add(e.node.id);
-        }
-      }
-      if (knownFound.size >= wantedSet.size) return knownFound;
       const missing = frontier.slice(i).filter((id) => !known.get(id)?.relations);
       await load(missing);
       for (; i < frontier.length && found.size < wantedSet.size && seen.size < 15; i++) {
