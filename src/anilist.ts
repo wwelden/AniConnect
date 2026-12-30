@@ -1946,8 +1946,9 @@ export class AniListClient {
 
   /**
    * The user's favorite anime (or manga), in the order they set on their profile, a page of
-   * FAVORITES_PAGE at a time (AniList's most), from `startPage` through `endPage`. After the
-   * first page gives `pageInfo.total`, any remaining pages are fetched in parallel.
+   * FAVORITES_PAGE at a time (AniList's most), from `startPage` through `endPage`, stopping as
+   * soon as `hasNextPage` is false. Live AniList returns a bogus `pageInfo.total = 300` while
+   * `hasNextPage` is true (and nullable in the schema), so pagination never trusts `total`.
    */
   async getFavorites(
     type: MediaType = "ANIME",
@@ -1961,7 +1962,7 @@ export class AniListClient {
       : `${MEDIA_FIELDS} mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`;
     const fetchPage = async (page: number) => {
       const data = await this.request<{
-        Viewer: { favourites: Record<string, { pageInfo: { hasNextPage: boolean; total: number }; nodes: Media[] }> };
+        Viewer: { favourites: Record<string, { pageInfo: { hasNextPage: boolean; total: number | null }; nodes: Media[] }> };
       }>(
         `query ($page: Int) {
           Viewer {
@@ -1977,29 +1978,33 @@ export class AniListClient {
       );
       return data.Viewer.favourites[field]!;
     };
-    const first = await fetchPage(startPage);
-    const { total } = first.pageInfo;
-    const lastAvailable = Math.max(1, Math.ceil(total / FAVORITES_PAGE));
-    const lastPage = Math.min(endPage, lastAvailable);
-    if (!first.pageInfo.hasNextPage || startPage >= lastPage) {
-      return { media: first.nodes, hasNextPage: first.pageInfo.hasNextPage, total };
+    const media: Media[] = [];
+    let hasNextPage = false;
+    let total = 0;
+    for (let page = startPage; page <= endPage; page++) {
+      const found = await fetchPage(page);
+      media.push(...found.nodes);
+      hasNextPage = found.pageInfo.hasNextPage;
+      if (!hasNextPage) {
+        if (found.nodes.length > 0) total = (page - 1) * FAVORITES_PAGE + found.nodes.length;
+        else if (startPage === 1 && media.length === 0) total = 0;
+        else if (media.length > 0) total = (startPage - 1) * FAVORITES_PAGE + media.length;
+        else total = found.pageInfo.total ?? (page - 1) * FAVORITES_PAGE;
+        break;
+      }
+      total = found.pageInfo.total ?? (page - 1) * FAVORITES_PAGE + found.nodes.length;
     }
-    const restPages = Array.from({ length: lastPage - startPage }, (_, i) => startPage + 1 + i);
-    const rest = await Promise.all(restPages.map(fetchPage));
-    return {
-      media: [...first.nodes, ...rest.flatMap((p) => p.nodes)],
-      hasNextPage: rest.at(-1)!.pageInfo.hasNextPage,
-      total,
-    };
+    return { media, hasNextPage, total };
   }
 
   /**
-   * Page 1 of both anime and manga favorites in a single `Viewer` query (cost = 1), fetching
-   * extra pages of either type in parallel only when `hasNextPage` is true.
+   * Page 1 of both anime and manga favorites in a single `Viewer` query (cost = 1), paging
+   * sequentially on `hasNextPage` for each type that has more (with anime and manga follow-up
+   * chains running concurrently).
    */
   async getBothFavorites(endPage = 8): Promise<{ anime: Media[]; manga: Media[] }> {
     const nodeFields = `${MEDIA_FIELDS} mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`;
-    type Page = { pageInfo: { hasNextPage: boolean; total: number }; nodes: Media[] };
+    type Page = { pageInfo: { hasNextPage: boolean; total: number | null }; nodes: Media[] };
     const data = await this.request<{ Viewer: { favourites: { anime: Page; manga: Page } } }>(
       `query {
         Viewer {
@@ -2018,10 +2023,8 @@ export class AniListClient {
     );
     const { anime, manga } = data.Viewer.favourites;
     const more = async (type: MediaType, first: Page): Promise<Media[]> => {
-      const lastAvailable = Math.max(1, Math.ceil(first.pageInfo.total / FAVORITES_PAGE));
-      const lastPage = Math.min(endPage, lastAvailable);
-      if (!first.pageInfo.hasNextPage || lastPage <= 1) return first.nodes;
-      const rest = await this.getFavorites(type, lastPage, 2);
+      if (!first.pageInfo.hasNextPage || endPage <= 1) return first.nodes;
+      const rest = await this.getFavorites(type, endPage, 2);
       return [...first.nodes, ...rest.media];
     };
     const [allAnime, allManga] = await Promise.all([more("ANIME", anime), more("MANGA", manga)]);

@@ -5,7 +5,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AniListClient } from "../src/anilist";
 import { createServer } from "../src/server";
 import { MANGA_PERSONA, PERSONA } from "./fixtures/persona";
-import { catalog, FakeAniList, findMedia } from "./support/fake-anilist";
+import { catalog, FakeAniList, findMedia, mangaCatalog, type CatalogMedia } from "./support/fake-anilist";
 
 const NOW = Date.UTC(2026, 10, 17, 12);
 const FRIEREN = 154587;
@@ -198,7 +198,7 @@ describe("search_my_list with favorites", () => {
   test("reads favorites a page of 25 at a time, as far as limit and offset need", async () => {
     fake.favorites = catalog.slice(0, 30).map((m) => m.id);
     const first = await call("search_my_list", { favorites: true, limit: 10 });
-    expect(first.text.split("\n")[0]).toBe("30 favorite anime on tester's AniList profile, in their order (showing 1-10; offset 10 for more):");
+    expect(first.text.split("\n")[0]).toBe("Favorite anime on tester's AniList profile, in their order (showing 1-10; offset 10 for more):");
     const rest = await call("search_my_list", { favorites: true, offset: 20 });
     expect(rest.text.split("\n")[0]).toBe("30 favorite anime on tester's AniList profile, in their order (showing 21-30):");
     expect(rest.text).toContain(`30. [${catalog[29]!.id}]`);
@@ -258,7 +258,7 @@ describe("favorites request & round-trip reductions", () => {
     const r = await call("search_my_list", { favorites: true, offset: 50, limit: 25 });
     expect(r.isError).toBe(false);
     expect(r.text.split("\n")[0]).toBe(
-      "80 favorite anime on tester's AniList profile, in their order (showing 51-75; offset 75 for more):",
+      "Favorite anime on tester's AniList profile, in their order (showing 51-75; offset 75 for more):",
     );
     expect(r.text).toContain(`51. [${catalog[50]!.id}]`);
     expect(r.text).toContain(`75. [${catalog[74]!.id}]`);
@@ -268,43 +268,110 @@ describe("favorites request & round-trip reductions", () => {
     expect([...fake.unmodeled]).toEqual([]);
   });
 
-  test("listFavorites fetches remaining pages in parallel after page 1 gives total", async () => {
-    fake.favorites = catalog.slice(0, 80).map((m) => m.id);
-    let waves = 0;
-    let inFlight = 0;
-    let maxConcurrent = 0;
-    const origFetch = fake.fetch;
-    const wrapped = async (url: string, init: RequestInit) => {
-      if (inFlight === 0) waves++;
-      inFlight++;
-      maxConcurrent = Math.max(maxConcurrent, inFlight);
-      await Bun.sleep(5);
-      try {
-        return await origFetch(url, init);
-      } finally {
-        inFlight--;
-      }
-    };
-    const anilist = new AniListClient("test-token", wrapped);
-    anilist.sleep = async () => {};
-    const srv = createServer(anilist, { now: () => NOW });
-    const [ct, st] = InMemoryTransport.createLinkedPair();
-    const c = new Client({ name: "t", version: "0" });
-    await Promise.all([srv.connect(st), c.connect(ct)]);
+  test("default search_my_list({ favorites: true }) on 30 favorites reports exact 30 with no bogus more link", async () => {
+    fake.favorites = catalog.slice(0, 30).map((m) => m.id);
+    await call("search_my_list", {}); // warm viewer
+    const before = fake.calls.length;
+    const r = await call("search_my_list", { favorites: true });
+    expect(r.isError).toBe(false);
+    expect(r.text.split("\n")[0]).toBe("30 favorite anime on tester's AniList profile, in their order:");
+    expect(r.text).not.toContain("offset 30 for more");
+    expect(r.text).toContain(`30. [${catalog[29]!.id}]`);
+    const favCalls = fake.calls.slice(before).filter((c) => c.query.includes("favourites"));
+    expect(favCalls.map((c) => c.variables.page)).toEqual([1, 2]);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
 
-    // Warm viewer so we measure the favorites pagination waves directly
-    await c.callTool({ name: "search_my_list", arguments: {} });
-    waves = 0;
-    maxConcurrent = 0;
-    const r = (await c.callTool({ name: "search_my_list", arguments: { favorites: true, limit: 75 } })) as {
-      content: { text: string }[];
-      isError?: boolean;
+  test("offset past the end reports the exact favorite count (or none), ignoring bogus live empty-page totals", async () => {
+    fake.favorites = catalog.slice(0, 17).map((m) => m.id);
+    const past17 = await call("search_my_list", { favorites: true, offset: 25 });
+    expect(past17.isError).toBe(false);
+    expect(past17.text).toBe(
+      "17 favorite anime on tester's AniList profile, in their order; offset 25 is past the end, so use one below 17.",
+    );
+
+    const samePagePast17 = await call("search_my_list", { favorites: true, offset: 20 });
+    expect(samePagePast17.isError).toBe(false);
+    expect(samePagePast17.text).toBe(
+      "17 favorite anime on tester's AniList profile, in their order; offset 20 is past the end, so use one below 17.",
+    );
+
+    fake.favorites = catalog.slice(0, 30).map((m) => m.id);
+    const past30 = await call("search_my_list", { favorites: true, offset: 50 });
+    expect(past30.isError).toBe(false);
+    expect(past30.text).toBe(
+      "30 favorite anime on tester's AniList profile, in their order; offset 50 is past the end, so use one below 30.",
+    );
+
+    fake.favorites = [];
+    const nonePast = await call("search_my_list", { favorites: true, offset: 25 });
+    expect(nonePast.isError).toBe(false);
+    expect(nonePast.text).toBe("tester has no favorite anime on AniList.");
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("set_favorite({ favorite: false }) stops at hasNextPage: false instead of requesting nonexistent pages", async () => {
+    // 30 anime favorites with type: "anime" -> 2 favorites requests (pages 1 and 2, NOT pages 3..8)
+    const others = catalog.filter((m) => m.id !== FRIEREN);
+    fake.favorites = [...others.slice(0, 29).map((m) => m.id), FRIEREN];
+    await call("search_my_list", {}); // warm viewer
+    const beforeSingle = fake.calls.length;
+    const single = await call("set_favorite", { anime: "frieren", type: "anime", favorite: false });
+    expect(single.isError).toBe(false);
+    expect(single.text).toContain("Took Frieren: Beyond Journey’s End out of your favorite anime on AniList.");
+    const singleFavCalls = fake.calls.slice(beforeSingle).filter((c) => c.query.includes("favourites"));
+    expect(singleFavCalls.map((c) => c.variables.page)).toEqual([1, 2]);
+
+    // 60 anime + 60 manga favorites with no type -> 1 combined page-1 query + 2 anime + 2 manga = 5 calls (NOT 15)
+    const origMangaLen = mangaCatalog.length;
+    const template = mangaCatalog[0]!;
+    const extraMangaIds: number[] = [];
+    try {
+      for (let i = 0; i < 59; i++) {
+        const id = 900000 + i;
+        extraMangaIds.push(id);
+        mangaCatalog.push({
+          ...template,
+          id,
+          title: { romaji: `Synthetic Manga ${i}`, english: `Synthetic Manga ${i}`, native: `Synthetic Manga ${i}` },
+          synonyms: [],
+          siteUrl: `https://anilist.co/manga/${id}`,
+        } as CatalogMedia);
+      }
+      fake.favorites = [...others.slice(0, 59).map((m) => m.id), FRIEREN, ...extraMangaIds, VAGABOND];
+      const beforeBoth = fake.calls.length;
+      const both = await call("set_favorite", { anime: "frieren", favorite: false });
+      expect(both.isError).toBe(false);
+      expect(both.text).toContain("Took Frieren: Beyond Journey’s End out of your favorite anime on AniList.");
+      const bothFavCalls = fake.calls.slice(beforeBoth).filter((c) => c.query.includes("favourites"));
+      expect(bothFavCalls).toHaveLength(5);
+      expect(bothFavCalls[0]!.query).toContain("anime(page: 1");
+      expect(bothFavCalls[0]!.query).toContain("manga(page: 1");
+      expect(bothFavCalls.slice(1).map((c) => c.variables.page).sort()).toEqual([2, 2, 3, 3]);
+    } finally {
+      mangaCatalog.length = origMangaLen;
+    }
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("nullable pageInfo.total with hasNextPage: true still fetches page 2+ and asks when both anime and manga match", async () => {
+    const others = catalog.filter((m) => m.id !== FRIEREN && !m.title.romaji.toLowerCase().includes("frieren"));
+    // Put Frieren anime on page 2 (index 25) and Frieren manga on page 1
+    fake.favorites = [...others.slice(0, 25).map((m) => m.id), FRIEREN, FRIEREN_MANGA];
+    const origFetch = fake.fetch;
+    fake.fetch = async (url, init) => {
+      const res = await origFetch(url, init);
+      if (!String(init.body).includes("favourites")) return res;
+      const text = (await res.text()).replace(/"total":\d+/g, '"total":null');
+      return new Response(text, res);
     };
-    expect(r.isError).toBeFalsy();
-    expect(r.content[0]!.text).toContain(`75. [${catalog[74]!.id}]`);
-    // Wave 1: page 1; Wave 2: pages 2 and 3 in parallel (2 waves, not 3)
-    expect(waves).toBe(2);
-    expect(maxConcurrent).toBe(2);
+    const r = await call("set_favorite", { anime: "frieren", favorite: false });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('"frieren" matches both your favorite anime and your favorite manga.');
+    expect(r.text).toContain(`[${FRIEREN}]`);
+    expect(r.text).toContain(`[${FRIEREN_MANGA}]`);
+    expect(fake.favorites).toContain(FRIEREN);
+    expect(fake.favorites).toContain(FRIEREN_MANGA);
     expect([...fake.unmodeled]).toEqual([]);
   });
 

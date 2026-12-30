@@ -727,17 +727,23 @@ resolveFields("Studio", {
 /** The user's favorites, as `User.favourites` and `ToggleFavourite` return them. */
 const FAVORITES = {};
 
-/** One type of favorite as a MediaConnection, in the user's order. */
+/**
+ * One type of favorite as a MediaConnection, in the user's order.
+ * Live AniList returns `pageInfo.total = 300` while `hasNextPage` is true, `all.length` on a
+ * non-empty final page, and `(page - 1) * perPage` on an empty page past the end (checked live 2026-12-30).
+ */
 function favoriteConnection(type: string): Resolver {
   return (_root, args, ctx) => {
     const all = ctx.fake.favorites.map((id) => everything().find((c) => c.id === id)!).filter((m) => mediaType(m) === type);
     const page = { page: Math.max(1, args.page ?? 1), perPage: Math.min(FAVORITES_PER_PAGE, Math.max(1, args.perPage ?? FAVORITES_PER_PAGE)) };
     const nodes = paginate(page, all).map((m) => mediaValue(m, 1));
     const lastPage = Math.max(1, Math.ceil(all.length / page.perPage));
+    const hasNextPage = page.page < lastPage;
+    const total = hasNextPage ? 300 : nodes.length > 0 ? all.length : (page.page - 1) * page.perPage;
     return {
       nodes,
       edges: nodes.map((node, i) => ({ node, favouriteOrder: (page.page - 1) * page.perPage + i + 1 })),
-      pageInfo: { total: all.length, perPage: page.perPage, currentPage: page.page, lastPage, hasNextPage: page.page < lastPage },
+      pageInfo: { total, perPage: page.perPage, currentPage: page.page, lastPage, hasNextPage },
     };
   };
 }

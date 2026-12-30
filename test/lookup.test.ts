@@ -1,7 +1,11 @@
 /** look_up: casts, staff and reviews of a show, and what a person, character or studio has done. */
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, test } from "bun:test";
+import { AniListClient } from "../src/anilist";
 import { looseName, lookupId } from "../src/lookup";
-import { connect } from "./support/connect";
+import { createServer } from "../src/server";
+import { connect, NOW } from "./support/connect";
 import { catalog, FakeAniList, findMedia } from "./support/fake-anilist";
 
 const seeded = () =>
@@ -302,6 +306,34 @@ describe("single-request ID and link lookups", () => {
     expect(fake.calls).toHaveLength(2);
     expect(waves).toBe(1);
     expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("look_up namesLike fallback 401 marks rejected on the real AniListClient", async () => {
+    const fake = seeded();
+    fake.clock = () => NOW;
+    const origFetch = fake.fetch;
+    const fetchWith401 = async (url: string, init: RequestInit) => {
+      if (String(init.body).includes("n0: Page")) {
+        return new Response(JSON.stringify({ errors: [{ message: "Invalid token", status: 401 }] }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return origFetch(url, init);
+    };
+    const anilist = new AniListClient("test-token", fetchWith401);
+    anilist.sleep = async () => {};
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const mcp = new Client({ name: "test", version: "0" });
+    await Promise.all([createServer(anilist, { now: () => NOW }).connect(st), mcp.connect(ct)]);
+
+    const r = (await mcp.callTool({ name: "look_up", arguments: { find: "person", name: "Keiichiro Saito" } })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    expect(r.isError).toBe(true);
+    expect(r.content[0]!.text).toContain("AniList rejected the token");
+    expect(anilist.rejected).toBe(true);
   });
 
   test("search_anime similarTo by ID or link skips getMedia and works for manga IDs without type", async () => {

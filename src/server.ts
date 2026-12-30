@@ -1122,22 +1122,29 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
     if (offset >= max) throw new Error(`AniConnect reads the first ${max} favorites; pass an offset below ${max}.`);
     const startPage = Math.floor(offset / FAVORITES_PAGE) + 1;
     const endPage = Math.min(FAVORITE_PAGES, Math.ceil((offset + limit) / FAVORITES_PAGE));
-    const [viewer, { media, total }] = await Promise.all([
+    let [viewer, { media, hasNextPage, total }] = await Promise.all([
       client.getViewer(),
       client.getFavorites(type, endPage, startPage, { display: true }),
     ]);
     const noun = type === "MANGA" ? "manga" : "anime";
-    if (total === 0) return text(`${viewer.name} has no favorite ${noun} on AniList.`);
-    const head = `${total} favorite ${noun} on ${viewer.name}'s AniList profile, in their order`;
+    if (startPage > 1 && media.length === 0) {
+      // Live AniList reports `(page - 1) * 25` on empty pages past the end; read from page 1 for the exact count.
+      ({ hasNextPage, total } = await client.getFavorites(type, startPage - 1, 1, { display: true }));
+    }
+    if (total === 0 && !hasNextPage) return text(`${viewer.name} has no favorite ${noun} on AniList.`);
+    // Live AniList reports a placeholder `pageInfo.total = 300` while `hasNextPage` is true; only state a count once the last page is reached.
+    const head = hasNextPage
+      ? `Favorite ${noun} on ${viewer.name}'s AniList profile, in their order`
+      : `${total} favorite ${noun} on ${viewer.name}'s AniList profile, in their order`;
     const localOffset = offset - (startPage - 1) * FAVORITES_PAGE;
     const shown = media.slice(localOffset, localOffset + limit);
     if (shown.length === 0) return text(`${head}; offset ${offset} is past the end, so use one below ${total}.`);
     const end = offset + shown.length;
     // Past the first `max`, an offset can't reach them.
-    const reachable = Math.min(total, max);
-    const more = end < reachable ? `; offset ${end} for more` : "";
-    const page = offset > 0 || end < total ? ` (showing ${offset + 1}-${end}${more})` : "";
-    const cut = total > max && end === reachable ? `\nAniConnect reads only the first ${max}.` : "";
+    const hasMore = hasNextPage || end < total;
+    const more = hasMore && end < max ? `; offset ${end} for more` : "";
+    const page = offset > 0 || hasMore ? ` (showing ${offset + 1}-${end}${more})` : "";
+    const cut = hasMore && end === max ? `\nAniConnect reads only the first ${max}.` : "";
     const lines = shown.map((m, i) => `${offset + i + 1}. ${describeEntry(m, m.mediaListEntry, viewer)}`);
     return text(`${head}${page}:\n${lines.join("\n")}${cut}`);
   };
@@ -1766,6 +1773,16 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
       if (language && !voiced) throw new Error("`language` is for the voices in cast and character; call again without it.");
       if (byShow && sort) throw new Error(`\`sort\` is for a person's, character's or studio's titles; call again without it for ${what}.`);
       if (!byShow && type) throw new Error(`\`type\` is for a show's cast, staff and reviews; call again without it for a ${what}.`);
+      const withClientOverrides = (
+        overrides: Partial<Pick<AniListClient, "people" | "characters" | "studios" | "castOf" | "staffOf" | "reviewsOf">>,
+      ): AniListClient =>
+        new Proxy(client, {
+          get(target, prop) {
+            if (Object.prototype.hasOwnProperty.call(overrides, prop)) return overrides[prop as keyof typeof overrides];
+            const value = Reflect.get(target, prop, target);
+            return typeof value === "function" ? value.bind(target) : value;
+          },
+        });
       const options = { language: language ?? "JAPANESE", limit, page } as const;
       if (!byShow) {
         const nameOpts = { ...options, sort: sort ?? "popularity" };
@@ -1776,7 +1793,6 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           what === "person" ? client.people(firstBy, pageArgs) : what === "character" ? client.characters(firstBy, pageArgs) : client.studios(firstBy, pageArgs);
         const [viewer, first] = await Promise.all([client.getViewer(), firstReq]);
         let used = false;
-        const prefetched = Object.create(client) as AniListClient;
         const reuse = <T>(orig: (by: NameOrId, p: CreditPage) => Promise<T>) => (by: NameOrId, p: CreditPage) => {
           if (!used) {
             used = true;
@@ -1784,9 +1800,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
           }
           return orig.call(client, by, p);
         };
-        prefetched.people = reuse(client.people);
-        prefetched.characters = reuse(client.characters);
-        prefetched.studios = reuse(client.studios);
+        const prefetched = withClientOverrides({
+          people: reuse(client.people),
+          characters: reuse(client.characters),
+          studios: reuse(client.studios),
+        });
         return text(await lookUpName(prefetched, viewer, what, name, nameOpts));
       }
       const kind = namedType(type) ?? typeInName(name);
@@ -1801,10 +1819,11 @@ export function createServer(client: AniListClient, options: ServerOptions = {})
               : client.reviewsOf(direct.id, perPage, page);
         const [viewer, fetched] = await Promise.all([client.getViewer(), req]);
         checkType(fetched.media as Media, direct.expected, viewer.titleLanguage);
-        const cached = Object.create(client) as AniListClient;
-        cached.castOf = async () => fetched as Awaited<ReturnType<AniListClient["castOf"]>>;
-        cached.staffOf = async () => fetched as Awaited<ReturnType<AniListClient["staffOf"]>>;
-        cached.reviewsOf = async () => fetched as Awaited<ReturnType<AniListClient["reviewsOf"]>>;
+        const cached = withClientOverrides({
+          castOf: async () => fetched as Awaited<ReturnType<AniListClient["castOf"]>>,
+          staffOf: async () => fetched as Awaited<ReturnType<AniListClient["staffOf"]>>,
+          reviewsOf: async () => fetched as Awaited<ReturnType<AniListClient["reviewsOf"]>>,
+        });
         return text(await lookUpShow(cached, viewer, what, fetched.media as Media, options));
       }
       const viewer = await client.getViewer();
