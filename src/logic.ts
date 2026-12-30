@@ -41,14 +41,87 @@ export function literalTitle(text: string): string {
     .replace(/\s+/g, "");
 }
 
+interface CachedNames {
+  romaji: string | null;
+  english: string | null;
+  native: string | null;
+  synonyms: string[];
+  synonymsSnapshot: string[];
+  normalized: string[];
+}
+
+const EMPTY_STRINGS: string[] = [];
+const normalizedNamesCache = new WeakMap<MediaTitle, CachedNames>();
+
+function sameStrings(a: string[], b: string[]): boolean {
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+function normalizedNames(media: Pick<Media, "title" | "synonyms">): string[] {
+  const { title, synonyms } = media;
+  const cached = normalizedNamesCache.get(title);
+  if (
+    cached &&
+    cached.romaji === title.romaji &&
+    cached.english === title.english &&
+    cached.native === title.native &&
+    cached.synonyms === synonyms &&
+    cached.synonymsSnapshot.length === synonyms.length &&
+    sameStrings(cached.synonymsSnapshot, synonyms)
+  ) {
+    return cached.normalized;
+  }
+  const normalized: string[] = [];
+  if (title.romaji) normalized.push(normalize(title.romaji));
+  if (title.english) normalized.push(normalize(title.english));
+  if (title.native) normalized.push(normalize(title.native));
+  for (let i = 0; i < synonyms.length; i++) {
+    const s = synonyms[i];
+    if (s) normalized.push(normalize(s));
+  }
+  normalizedNamesCache.set(title, {
+    romaji: title.romaji,
+    english: title.english,
+    native: title.native,
+    synonyms,
+    synonymsSnapshot: synonyms.length ? synonyms.slice() : EMPTY_STRINGS,
+    normalized,
+  });
+  return normalized;
+}
+
+let lastQuery: string | undefined;
+let lastQueryWords: string[] = EMPTY_STRINGS;
+
+function queryWords(query: string): string[] {
+  if (query !== lastQuery) {
+    lastQuery = query;
+    const norm = normalize(query);
+    lastQueryWords = norm ? norm.split(" ") : EMPTY_STRINGS;
+  }
+  return lastQueryWords;
+}
+
 /** True when every word of the query appears in one of the media's titles or synonyms. */
 export function matchesTitle(media: Pick<Media, "title" | "synonyms">, query: string): boolean {
-  const words = normalize(query).split(" ").filter(Boolean);
+  const words = queryWords(query);
   if (words.length === 0) return true;
-  const names = [media.title.romaji, media.title.english, media.title.native, ...media.synonyms]
-    .filter((n): n is string => Boolean(n))
-    .map(normalize);
-  return names.some((name) => words.every((w) => name.includes(w)));
+  const names = normalizedNames(media);
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i]!;
+    let all = true;
+    for (let j = 0; j < words.length; j++) {
+      if (!name.includes(words[j]!)) {
+        all = false;
+        break;
+      }
+    }
+    if (all) return true;
+  }
+  return false;
 }
 
 /** Which title to show for each language setting, then what to fall back to when AniList has none. */
@@ -79,13 +152,79 @@ export function bothTitles(title: MediaTitle, language: TitleLanguage): string {
   return other ? `${main} (${other})` : main;
 }
 
+/** Max entries kept in each per-timezone `Intl.DateTimeFormat` cache. */
+export const MAX_ZONE_CACHE = 64;
+
+/**
+ * Fixed UTC offset in milliseconds for `"UTC"` or `"+HH:MM"` / `"-HH:MM"` (00:00–23:59),
+ * or null for IANA names and anything else that needs `Intl.DateTimeFormat`.
+ */
+export function fixedOffsetMs(timeZone: string): number | null {
+  if (timeZone === "UTC") return 0;
+  if (timeZone.length !== 6) return null;
+  const signChar = timeZone.charCodeAt(0);
+  if ((signChar !== 43 && signChar !== 45) || timeZone.charCodeAt(3) !== 58) return null;
+  const h1 = timeZone.charCodeAt(1) - 48;
+  const h2 = timeZone.charCodeAt(2) - 48;
+  const m1 = timeZone.charCodeAt(4) - 48;
+  const m2 = timeZone.charCodeAt(5) - 48;
+  if (h1 < 0 || h1 > 9 || h2 < 0 || h2 > 9 || m1 < 0 || m1 > 9 || m2 < 0 || m2 > 9) return null;
+  const hours = h1 * 10 + h2;
+  const minutes = m1 * 10 + m2;
+  if (hours > 23 || minutes > 59) return null;
+  return (signChar === 45 ? -1 : 1) * (hours * 60 + minutes) * 60_000 || 0;
+}
+
+/** Bounded FIFO cache of `Intl.DateTimeFormat` instances keyed by `timeZone`. Invalid zones throw without caching. */
+export function createFormatterCache(
+  create: (timeZone: string) => Intl.DateTimeFormat,
+  maxSize = MAX_ZONE_CACHE,
+): { get(timeZone: string): Intl.DateTimeFormat; readonly size: number } {
+  const cache = new Map<string, Intl.DateTimeFormat>();
+  return {
+    get(timeZone: string): Intl.DateTimeFormat {
+      let fmt = cache.get(timeZone);
+      if (fmt) return fmt;
+      fmt = create(timeZone);
+      if (maxSize > 0) {
+        if (cache.size >= maxSize) {
+          const oldest = cache.keys().next().value;
+          if (oldest !== undefined) cache.delete(oldest);
+        }
+        cache.set(timeZone, fmt);
+      }
+      return fmt;
+    },
+    get size() {
+      return cache.size;
+    },
+  };
+}
+
+const fuzzyFormatters = createFormatterCache(
+  (timeZone) => new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" }),
+);
+
 /** Today's date in `timeZone` (an IANA name or an offset like "-05:00"), or in the server's zone. */
 export function todayFuzzy(now = new Date(), timeZone?: string): FuzzyDate {
   if (!timeZone) return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
-  const fields = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "numeric", day: "numeric" })
-    .formatToParts(now);
-  const get = (type: Intl.DateTimeFormatPartTypes) => Number(fields.find((f) => f.type === type)?.value);
-  return { year: get("year"), month: get("month"), day: get("day") };
+  const fixed = fixedOffsetMs(timeZone);
+  if (fixed !== null) {
+    const d = new Date(now.getTime() + fixed);
+    if (!Number.isNaN(d.getTime())) {
+      return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+    }
+  }
+  const fields = fuzzyFormatters.get(timeZone).formatToParts(now);
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  for (const f of fields) {
+    if (f.type === "year") year = Number(f.value);
+    else if (f.type === "month") month = Number(f.value);
+    else if (f.type === "day") day = Number(f.value);
+  }
+  return { year, month, day };
 }
 
 /** Any part counts: AniList lets users enter a month or day without a year, and that's still theirs. */
