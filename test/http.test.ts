@@ -7,10 +7,11 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { UnauthorizedError, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientInformationMixed, OAuthTokens } from "@modelcontextprotocol/sdk/shared/auth.js";
-import { configFromEnv, createHttpApp, IDLE_MS, MAX_SESSIONS, SERVE_OPTIONS, shutdown } from "../src/http";
+import { configFromEnv, createHttpApp, IDLE_MS, MAX_BODY_BYTES, MAX_SESSIONS, SERVE_OPTIONS, shutdown } from "../src/http";
 import { LIST_TTL_MS, RateLimiter } from "../src/anilist";
 import pkg from "../package.json";
 import { ANILIST_AUTHORIZE, ANILIST_TOKEN, SIGNIN_EXCHANGES_PER_MINUTE } from "../src/oauth";
+import * as tokenModule from "../src/token";
 import { MASTER_SEALED } from "./fixtures/master-sealed";
 import { PERSONA } from "./fixtures/persona";
 import { FakeAniList, findMedia } from "./support/fake-anilist";
@@ -415,6 +416,209 @@ describe("authorization checks", () => {
     expect((await post("/register", chunked(fits))).status).toBe(201);
   });
 
+  test("serves /favicon.svg from memory with a 1-day public Cache-Control header", async () => {
+    const expected = await Bun.file(new URL("../assets/icon.svg", import.meta.url)).text();
+    // Warm the in-memory cache in case this test runs in isolation.
+    const first = await fetch(`${base}/favicon.svg`);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(first.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    expect(await first.text()).toBe(expected);
+
+    const fileSpy = spyOn(Bun, "file");
+    try {
+      const [second, third] = await Promise.all([fetch(`${base}/favicon.svg`), fetch(`${base}/favicon.svg`)]);
+      for (const res of [second, third]) {
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Content-Type")).toBe("image/svg+xml");
+        expect(res.headers.get("Cache-Control")).toBe("public, max-age=86400");
+        expect(await res.text()).toBe(expected);
+      }
+      expect(fileSpy).not.toHaveBeenCalled();
+    } finally {
+      fileSpy.mockRestore();
+    }
+  });
+
+  test("serves pre-serialized OAuth discovery metadata with identical payloads and headers", async () => {
+    const expectedResource = {
+      resource: `${base}/mcp`,
+      authorization_servers: [base],
+      bearer_methods_supported: ["header"],
+      resource_name: "AniConnect",
+    };
+    const expectedServer = {
+      issuer: base,
+      authorization_endpoint: `${base}/authorize`,
+      token_endpoint: `${base}/token`,
+      registration_endpoint: `${base}/register`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+    };
+
+    const stringifySpy = spyOn(JSON, "stringify");
+    try {
+      for (const path of ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"]) {
+        const res = await fetch(`${base}${path}`);
+        expect(res.status).toBe(200);
+        expect(res.headers.get("Content-Type")).toBe("application/json");
+        expect(res.headers.get("Cache-Control")).toBe("no-store");
+        expect(await res.json()).toEqual(expectedResource);
+      }
+      const meta = await fetch(`${base}/.well-known/oauth-authorization-server`);
+      expect(meta.status).toBe(200);
+      expect(meta.headers.get("Content-Type")).toBe("application/json");
+      expect(meta.headers.get("Cache-Control")).toBe("no-store");
+      expect(await meta.json()).toEqual(expectedServer);
+      expect(stringifySpy).not.toHaveBeenCalled();
+    } finally {
+      stringifySpy.mockRestore();
+    }
+  });
+
+  test("capBody avoids Buffer.concat for single-chunk bodies and drains oversized Content-Length without buffering", async () => {
+    // Single-chunk body using a subarray view with a non-zero byteOffset.
+    const payload = new TextEncoder().encode(JSON.stringify({ redirect_uris: [REDIRECT], token_endpoint_auth_method: "none" }));
+    const padded = new Uint8Array(payload.byteLength + 16);
+    padded.set(payload, 8);
+    const slice = padded.subarray(8, 8 + payload.byteLength);
+    const singleChunkStream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(slice);
+        controller.close();
+      },
+    });
+    const concatSpy = spyOn(Buffer, "concat");
+    try {
+      const singleRes = await app.fetch(
+        new Request(`${base}/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Content-Length": String(slice.byteLength) },
+          body: singleChunkStream,
+        }),
+      );
+      expect(singleRes.status).toBe(201);
+      expect(((await singleRes.json()) as { redirect_uris: string[] }).redirect_uris).toEqual([REDIRECT]);
+      expect(concatSpy).not.toHaveBeenCalled();
+
+      // Oversized numeric Content-Length: drains every chunk to EOF without buffering or cancelling, then returns 413.
+      let chunksPulled = 0;
+      let cancelled = false;
+      const totalChunks = 4;
+      const oversizedStream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (chunksPulled < totalChunks) {
+            chunksPulled++;
+            controller.enqueue(new Uint8Array(1024));
+          } else {
+            controller.close();
+          }
+        },
+        cancel() {
+          cancelled = true;
+        },
+      });
+      const oversizedRes = await app.fetch(
+        new Request(`${base}/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Content-Length": String(MAX_BODY_BYTES + 1) },
+          body: oversizedStream,
+        }),
+      );
+      expect(oversizedRes.status).toBe(413);
+      expect(chunksPulled).toBe(totalChunks);
+      expect(cancelled).toBe(false);
+      expect(concatSpy).not.toHaveBeenCalled();
+
+      // Exact MAX_BODY_BYTES Content-Length is not rejected early when the actual body fits.
+      const exactRes = await app.fetch(
+        new Request(`${base}/register`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Content-Length": String(MAX_BODY_BYTES) },
+          body: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(payload);
+              controller.close();
+            },
+          }),
+        }),
+      );
+      expect(exactRes.status).toBe(201);
+    } finally {
+      concatSpy.mockRestore();
+    }
+  });
+
+  test("decodes the JWT user ID at most once per /mcp request while preserving auth, revocation, and anilistToken()", async () => {
+    const { body } = await register();
+    const verifier = "verifier-0123456789-0123456789-0123456789";
+    const code = await codeFor(body.client_id!, verifier, "code-alice");
+    const accessToken = ((await (await swap({ client_id: body.client_id!, code, code_verifier: verifier })).json()) as { access_token: string }).access_token;
+
+    // Backwards compatibility of oauth.anilistToken()
+    expect(await app.oauth.anilistToken(accessToken)).toBe(anilistToken("alice"));
+    expect(await app.oauth.anilistToken("not-a-valid-token")).toBeNull();
+    expect(await app.oauth.anilistToken(null)).toBeNull();
+
+    const initBody = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } },
+    });
+    const tokenUserSpy = spyOn(tokenModule, "tokenUser");
+    try {
+      // Valid /mcp request decodes tokenUser exactly once.
+      const ok = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: initBody,
+      });
+      expect(ok.status).toBe(200);
+      await ok.text();
+      expect(tokenUserSpy).toHaveBeenCalledTimes(1);
+
+      // Missing and invalid bearer tokens do not decode any JWT.
+      tokenUserSpy.mockClear();
+      expect((await fetch(`${base}/mcp`, { method: "POST", body: "{}" })).status).toBe(401);
+      expect(
+        (await fetch(`${base}/mcp`, { method: "POST", headers: { Authorization: "Bearer invalid-token" }, body: "{}" })).status,
+      ).toBe(401);
+      expect(tokenUserSpy).toHaveBeenCalledTimes(0);
+
+      // Revoked user: refused with 401 and decodes tokenUser once; anilistToken() returns null.
+      await restart({ revokedUsers: ["alice"] });
+      tokenUserSpy.mockClear();
+      const refused = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: "{}",
+      });
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get("WWW-Authenticate")).toContain('error="invalid_token"');
+      expect(tokenUserSpy).toHaveBeenCalledTimes(1);
+      expect(await app.oauth.anilistToken(accessToken)).toBeNull();
+    } finally {
+      tokenUserSpy.mockRestore();
+    }
+
+    // Non-JWT opaque AniList tokens still work and get independent accounts.
+    await restart();
+    anilistCodes.set("code-opaque-1", "opaque-token-1");
+    anilistCodes.set("code-opaque-2", "opaque-token-2");
+    const opaque1 = await connectSignedIn("code-opaque-1");
+    const opaque2 = await connectSignedIn("code-opaque-2");
+    expect(app.stats()).toEqual({ sessions: 2, accounts: 2, rejected: 0 });
+    await opaque1.client.close();
+    await opaque2.client.close();
+  });
+
   test("an unregistered redirect URI gets an error page, never a redirect", async () => {
     const { body } = await register();
     const url = new URL(`${base}/authorize`);
@@ -500,6 +704,7 @@ describe("authorization checks", () => {
     const favicon = await fetch(`${base}/favicon.svg`);
     expect(favicon.status).toBe(200);
     expect(favicon.headers.get("Content-Type")).toBe("image/svg+xml");
+    expect(favicon.headers.get("Cache-Control")).toBe("public, max-age=86400");
     expect(await favicon.text()).toContain("<svg");
     // Names where the user goes back to; the app's name is escaped.
     expect(html).toContain("https://evil.example");
