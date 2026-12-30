@@ -1,9 +1,10 @@
 /** search_my_list's genre, tag, custom list, private and rewatch filters, and arguments no tool has. */
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AniListClient, forgetTagCollection } from "../src/anilist";
 import { createServer, WRITE_TOOLS } from "../src/server";
+import * as tokenModule from "../src/token";
 import { connect } from "./support/connect";
 import { FakeAniList, findMedia } from "./support/fake-anilist";
 
@@ -128,7 +129,7 @@ describe("cold-start JWT sub parallelization and cross-medium list trims", () =>
   const makeJwt = (sub: string) =>
     `${b64({ alg: "RS256" })}.${b64({ sub, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
 
-  async function runTracked(token: string, args: Record<string, unknown>, fake = seeded()) {
+  async function runTracked(token: string, args: Record<string, unknown>, fake = seeded(), tokenSub?: string | null) {
     forgetTagCollection();
     let waves = 0;
     let inFlight = 0;
@@ -143,7 +144,7 @@ describe("cold-start JWT sub parallelization and cross-medium list trims", () =>
         inFlight--;
       }
     };
-    const anilist = new AniListClient(token, wrapped);
+    const anilist = tokenSub === undefined ? new AniListClient(token, wrapped) : new AniListClient(token, wrapped, undefined, undefined, tokenSub);
     anilist.sleep = async () => {};
     const srv = createServer(anilist);
     const [ct, st] = InMemoryTransport.createLinkedPair();
@@ -200,5 +201,27 @@ describe("cold-start JWT sub parallelization and cross-medium list trims", () =>
     expect(listQuery).toContain("chapters");
     expect(listQuery).toContain("volumes");
     expect(listQuery).toContain("progressVolumes");
+  });
+
+  test("explicit tokenSub avoids decoding tokenUser while preserving numeric and null fallback behavior", async () => {
+    const spy = spyOn(tokenModule, "tokenUser");
+    try {
+      const numeric = await runTracked(makeJwt("1"), {}, seeded(), "1");
+      expect(numeric.isError).toBe(false);
+      expect(numeric.waves).toBe(1);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      const opaque = await runTracked("opaque-token", {}, seeded(), null);
+      expect(opaque.isError).toBe(false);
+      expect(opaque.waves).toBe(2);
+      expect(spy).toHaveBeenCalledTimes(0);
+
+      const fallback = await runTracked(makeJwt("1"), {});
+      expect(fallback.isError).toBe(false);
+      expect(fallback.waves).toBe(1);
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

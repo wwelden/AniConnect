@@ -185,7 +185,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
   /** Shutting down: notification streams are ended and no new ones opened. */
   let draining = false;
 
-  function account(key: string, token: string, hash: string): { account: Account; client: AniListClient } {
+  function account(key: string, token: string, hash: string, user: string | null): { account: Account; client: AniListClient } {
     let found = accounts.get(key);
     if (!found) {
       found = { clients: new Map(), cache: new UserCache(), user: new UserState(new Journal(options.storage?.(key))), lastUsed: now() };
@@ -193,7 +193,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
     }
     let client = found.clients.get(hash);
     if (!client) {
-      client = new AniListClient(token, send, found.cache, limiter ?? undefined);
+      client = new AniListClient(token, send, found.cache, limiter ?? undefined, user);
       client.renew = HOSTED_RENEW;
       client.owner = key;
       found.clients.set(hash, client);
@@ -235,7 +235,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
       if (found?.clients.size === 0) accounts.delete(key);
       for (const [id, s] of sessions) if (s.token === hash) await close(id);
     }
-    if (!token || !hash || !key || rejected.has(hash)) {
+    if (!resolved || !token || !hash || !key || rejected.has(hash)) {
       return rpcError(401, bearer ? "Invalid or expired access token; sign in again." : "Sign in with AniList first.", {
         "WWW-Authenticate": oauth.challenge(bearer ? "invalid_token" : undefined),
       });
@@ -249,7 +249,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
       // A client reopening its notification stream over a kept-alive connection would keep the shutdown waiting.
       if (draining && req.method === "GET") return rpcError(503, "Shutting down; try again shortly.");
       session.lastUsed = now();
-      account(key, token, hash);
+      account(key, token, hash, resolved.user);
       return session.transport.handleRequest(req);
     }
 
@@ -268,7 +268,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
       return rpcError(400, "Start a session with an initialize request first.");
     }
 
-    const { account: user, client } = account(key, token, hash);
+    const { account: user, client } = account(key, token, hash, resolved.user);
     const server = createServer(client, { now, user: user.user, hosted: true, metrics });
     const transport: WebStandardStreamableHTTPServerTransport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: () => crypto.randomUUID(),
