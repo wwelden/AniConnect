@@ -192,10 +192,12 @@ class OAuthError extends Error {
   }
 }
 
+const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" } as const;
+
 function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...headers },
+    headers: { ...JSON_HEADERS, ...headers },
   });
 }
 
@@ -400,6 +402,8 @@ export class OAuthServer {
   /** When each client address had AniList codes swapped in the last minute, oldest first. */
   private exchanges = new Map<string, number[]>();
   private readonly revoked: ReadonlySet<string>;
+  private readonly resourceMetadataJson: string;
+  private readonly serverMetadataJson: string;
 
   private constructor(
     private readonly config: OAuthConfig,
@@ -411,6 +415,22 @@ export class OAuthServer {
     this.resource = `${this.origin}/mcp`;
     this.callbackUrl = `${this.origin}/oauth/callback`;
     this.revoked = new Set(config.revokedUsers ?? []);
+    this.resourceMetadataJson = JSON.stringify({
+      resource: this.resource,
+      authorization_servers: [this.origin],
+      bearer_methods_supported: ["header"],
+      resource_name: "AniConnect",
+    });
+    this.serverMetadataJson = JSON.stringify({
+      issuer: this.origin,
+      authorization_endpoint: `${this.origin}/authorize`,
+      token_endpoint: `${this.origin}/token`,
+      registration_endpoint: `${this.origin}/register`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
+    });
   }
 
   /** Whether the AniList token belongs to a user listed in `revokedUsers`. */
@@ -442,26 +462,12 @@ export class OAuthServer {
 
   /** RFC 9728: where clients learn which server signs them in. */
   resourceMetadata(): Response {
-    return json({
-      resource: this.resource,
-      authorization_servers: [this.origin],
-      bearer_methods_supported: ["header"],
-      resource_name: "AniConnect",
-    });
+    return new Response(this.resourceMetadataJson, { status: 200, headers: JSON_HEADERS });
   }
 
   /** RFC 8414. */
   serverMetadata(): Response {
-    return json({
-      issuer: this.origin,
-      authorization_endpoint: `${this.origin}/authorize`,
-      token_endpoint: `${this.origin}/token`,
-      registration_endpoint: `${this.origin}/register`,
-      response_types_supported: ["code"],
-      grant_types_supported: ["authorization_code"],
-      code_challenge_methods_supported: ["S256"],
-      token_endpoint_auth_methods_supported: ["none", "client_secret_post", "client_secret_basic"],
-    });
+    return new Response(this.serverMetadataJson, { status: 200, headers: JSON_HEADERS });
   }
 
   /** RFC 7591 dynamic client registration. The registration lives in the client_id itself. */
@@ -802,10 +808,18 @@ export class OAuthServer {
     }
   }
 
+  /** The AniList token and user ID inside a bearer token we issued, or null if it isn't valid now. */
+  async anilistAuth(bearer: string | null): Promise<{ token: string; user: string | null } | null> {
+    const token = (await this.sealer.open<Access>("access", bearer, this.now()))?.t;
+    if (!token) return null;
+    const user = tokenUser(token);
+    if (user !== null && this.revoked.has(user)) return null;
+    return { token, user };
+  }
+
   /** The AniList token inside a bearer token we issued, or null if it isn't valid now. */
   async anilistToken(bearer: string | null): Promise<string | null> {
-    const token = (await this.sealer.open<Access>("access", bearer, this.now()))?.t;
-    return token && !this.isRevoked(token) ? token : null;
+    return (await this.anilistAuth(bearer))?.token ?? null;
   }
 
   /** The WWW-Authenticate header that points a client at sign-in (RFC 9728). */

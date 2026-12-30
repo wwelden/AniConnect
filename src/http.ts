@@ -18,7 +18,7 @@ import { ANILIST_LIMITER, AniListClient, UserCache, type FetchFn, type RateLimit
 import { Metrics } from "./metrics";
 import { OAuthServer, sha256, type OAuthConfig } from "./oauth";
 import { createServer, UserState } from "./server";
-import { HOSTED_RENEW, tokenUser } from "./token";
+import { HOSTED_RENEW } from "./token";
 
 /** Sessions and users idle this long are dropped (the client starts a new session if it comes back). */
 export const IDLE_MS = 60 * 60_000;
@@ -86,8 +86,7 @@ interface Session {
  * are. The claim can be trusted: the token came out of an access token only this server can
  * seal, which it made from AniList's own answer. A token without one gets an account of its own.
  */
-function accountKey(token: string, hash: string): string {
-  const user = tokenUser(token);
+function accountKey(user: string | null, hash: string): string {
   return user ? `user:${user}` : `token:${hash}`;
 }
 
@@ -106,6 +105,27 @@ function withCors(res: Response): Response {
   return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
 }
 
+const FAVICON_URL = new URL("../assets/icon.svg", import.meta.url);
+const FAVICON_HEADERS = { "Content-Type": "image/svg+xml", "Cache-Control": "public, max-age=86400" };
+let faviconBytes: Uint8Array<ArrayBuffer> | undefined;
+let faviconLoad: Promise<Uint8Array<ArrayBuffer>> | undefined;
+
+function loadFavicon(): Promise<Uint8Array<ArrayBuffer>> {
+  if (faviconBytes) return Promise.resolve(faviconBytes);
+  return (faviconLoad ??= Bun.file(FAVICON_URL)
+    .bytes()
+    .then(
+      (bytes) => {
+        faviconBytes = bytes;
+        return bytes;
+      },
+      (err) => {
+        faviconLoad = undefined;
+        throw err;
+      },
+    ));
+}
+
 /**
  * Reads the body into memory, keeping at most MAX_BODY_BYTES; null if it was larger. Bun's
  * maxRequestBodySize doesn't apply to chunked bodies, which have no Content-Length. An oversized
@@ -114,6 +134,13 @@ function withCors(res: Response): Response {
  */
 async function capBody(req: Request): Promise<Request | null> {
   if (!req.body) return req;
+  const contentLength = req.headers.get("content-length")?.trim();
+  if (contentLength && /^\d+$/.test(contentLength) && Number(contentLength) > MAX_BODY_BYTES) {
+    for await (const _chunk of req.body) {
+      // Drain without buffering so the client can reuse the keep-alive connection.
+    }
+    return null;
+  }
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of req.body) {
@@ -126,7 +153,8 @@ async function capBody(req: Request): Promise<Request | null> {
   const headers = new Headers(req.headers);
   headers.delete("content-length");
   headers.delete("transfer-encoding");
-  return new Request(req.url, { method: req.method, headers, body: Buffer.concat(chunks), signal: req.signal });
+  const body = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
+  return new Request(req.url, { method: req.method, headers, body, signal: req.signal });
 }
 
 function rpcError(status: number, message: string, headers: Record<string, string> = {}): Response {
@@ -194,9 +222,10 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
   async function mcp(req: Request): Promise<Response> {
     const auth = req.headers.get("Authorization");
     const bearer = auth?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim() ?? null;
-    const token = await oauth.anilistToken(bearer);
+    const resolved = await oauth.anilistAuth(bearer);
+    const token = resolved?.token ?? null;
     const hash = token && (await sha256(token));
-    const key = token && hash && accountKey(token, hash);
+    const key = resolved && hash && accountKey(resolved.user, hash);
     const found = key ? accounts.get(key) : undefined;
     if (key && hash && (rejected.has(hash) || found?.clients.get(hash)?.rejected)) {
       // Sign this sign-in out here too, so the client asks the user to sign in again.
@@ -295,9 +324,7 @@ export async function createHttpApp(config: OAuthConfig, options: HttpOptions = 
     if (req.method === "GET") {
       switch (pathname) {
         case "/favicon.svg":
-          return new Response(Bun.file(new URL("../assets/icon.svg", import.meta.url)), {
-            headers: { "Content-Type": "image/svg+xml" },
-          });
+          return new Response(faviconBytes ?? (await loadFavicon()), { headers: FAVICON_HEADERS });
         case "/.well-known/oauth-protected-resource":
         case "/.well-known/oauth-protected-resource/mcp":
           return oauth.resourceMetadata();
