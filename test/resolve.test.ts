@@ -1572,6 +1572,54 @@ describe("memo() deduplicates getRelated and searchHidden", () => {
     expect(h2).toEqual([s1]);
     expect(hiddenCalls).toEqual(["test"]);
   });
+
+  test("chunks >50 IDs into <=50-ID getRelated calls without dropping or falsely caching overflow IDs", async () => {
+    const byId = new Map<number, Media>();
+    for (let id = 1; id <= 65; id++) byId.set(id, makeShow(id, `Show ${id}`));
+    const calls: number[][] = [];
+    const src = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        // Mirror AniList's Page(perPage: 50) response cap
+        return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])).slice(0, 50);
+      },
+    });
+
+    const requested = [...Array.from({ length: 65 }, (_, i) => i + 1), 999];
+    const first = await src.getRelated(requested);
+    expect(first.map((m) => m.id)).toEqual(Array.from({ length: 65 }, (_, i) => i + 1));
+    expect(calls.every((batch) => batch.length <= 50)).toBe(true);
+    expect(calls.map((batch) => batch.length)).toEqual([50, 16]);
+
+    // Subsequent lookup in the same memo(): overflow IDs are cached as present and 999 as absent (0 new calls)
+    const second = await src.getRelated([51, 52, 65, 999]);
+    expect(second.map((m) => m.id)).toEqual([51, 52, 65]);
+    expect(calls.length).toBe(2);
+
+    // A rejected second chunk must not mark its IDs absent while the succeeded first chunk stays cached
+    let failSecondChunk = true;
+    const retryCalls: number[][] = [];
+    const retrySrc = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        retryCalls.push([...ids]);
+        if (ids[0]! > 50 && failSecondChunk) {
+          failSecondChunk = false;
+          throw new Error("chunk 2 failed");
+        }
+        return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])).slice(0, 50);
+      },
+    });
+    const ids55 = Array.from({ length: 55 }, (_, i) => i + 1);
+    await expect(retrySrc.getRelated(ids55)).rejects.toThrow("chunk 2 failed");
+    const retried = await retrySrc.getRelated(ids55);
+    expect(retried.map((m) => m.id)).toEqual(ids55);
+    // Chunk 1 (1..50) stayed cached; only chunk 2 (51..55) was retried
+    expect(retryCalls.map((batch) => batch.length)).toEqual([50, 5, 5]);
+  });
 });
 
 describe("batched relation fetches in showGroups and sequelsReached", () => {
@@ -1618,6 +1666,45 @@ describe("batched relation fetches in showGroups and sequelsReached", () => {
     // 1 and 2 are linked into one group, 3 is a second show -> 2 candidate groups, 1 batched fetch
     if (r.kind === "ambiguous") expect(r.candidates.map((m) => m.id)).toEqual([1, 3]);
     expect(calls).toEqual([[1, 2, 3]]);
+  });
+
+  test("showGroups chunks >50 missing candidates into <=50-ID calls and keeps overflow IDs in shared memo", async () => {
+    const tag = (i: number) =>
+      String.fromCharCode(65 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
+    const bare = Array.from({ length: 55 }, (_, i) => show(i + 1, `Star Quest ${tag(i)} 2nd Season`));
+    // Link 2..55 back to 1 only on each show's own relations: dropping >50 would split the show.
+    const full = new Map<number, Media>(
+      bare.map((m) => [
+        m.id,
+        {
+          ...m,
+          relations: {
+            edges: m.id === 1 ? [] : [{ relationType: "PREQUEL", node: { id: 1, type: "ANIME", format: "TV" } }],
+          },
+        },
+      ]),
+    );
+    const calls: number[][] = [];
+    const shared = memo({
+      listMedia: async () => [],
+      search: async () => bare,
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        // Mirror AniList's Page(perPage: 50) response cap
+        return ids.flatMap((id) => (full.has(id) ? [full.get(id)!] : [])).slice(0, 50);
+      },
+    });
+
+    const r = await resolveAnime("star quest season 2", "add", shared, "ENGLISH");
+    // All 55 candidates join into a single show, resolving to the earliest entry (id 1)
+    expect(r.kind === "match" && r.media.id).toBe(1);
+    expect(calls.every((batch) => batch.length <= 50)).toBe(true);
+    expect(calls.map((batch) => batch.length)).toEqual([50, 5]);
+
+    // Subsequent lookups on the same outer memo() find overflow IDs cached as present with 0 new calls
+    const later = await shared.getRelated([51, 53, 55]);
+    expect(later.map((m) => m.id)).toEqual([51, 53, 55]);
+    expect(calls.length).toBe(2);
   });
 
   test("sequelsReached batches each BFS frontier into one getRelated call and respects stopping bounds", async () => {

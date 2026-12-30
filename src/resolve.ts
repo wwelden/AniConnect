@@ -840,6 +840,8 @@ function preferSeries(items: Scored[], hint: SeasonHint): Scored[] {
 }
 
 const MAX_CANDIDATES = 8;
+/** AniList's `Page(perPage: 50)` cap on `getRelated` responses. */
+const MAX_RELATED_BATCH = 50;
 
 /** Fetch the list once, each search once, and each related ID once per resolution (or per tool call). */
 export function memo(source: AnimeSource): AnimeSource {
@@ -869,10 +871,11 @@ export function memo(source: AnimeSource): AnimeSource {
           missing.push(id);
         }
       }
-      if (missing.length) {
+      for (let i = 0; i < missing.length; i += MAX_RELATED_BATCH) {
+        const chunk = missing.slice(i, i + MAX_RELATED_BATCH);
         let done!: Promise<void>;
         done = source
-          .getRelated(missing)
+          .getRelated(chunk)
           .then((items) => {
             for (const m of items) {
               relatedResolved.set(m.id, m);
@@ -883,16 +886,16 @@ export function memo(source: AnimeSource): AnimeSource {
                 }
               }
             }
-            for (const id of missing) {
+            for (const id of chunk) {
               if (!relatedResolved.has(id)) relatedResolved.set(id, undefined);
             }
           })
           .finally(() => {
-            for (const id of missing) {
+            for (const id of chunk) {
               if (relatedInFlight.get(id) === done) relatedInFlight.delete(id);
             }
           });
-        for (const id of missing) relatedInFlight.set(id, done);
+        for (const id of chunk) relatedInFlight.set(id, done);
         waits.add(done);
       }
       if (waits.size) await Promise.all(waits);
@@ -1679,13 +1682,15 @@ function relationLookup(source: AnimeSource, fetched: Media[]) {
     known.set(m.id, { ...keep, mediaListEntry: m.mediaListEntry ?? had?.mediaListEntry ?? null });
   };
   fetched.forEach(learn);
-  /** Fetches anime (or manga) with their relations, and their related ones in full, in one request. */
+  /** Fetches anime (or manga) with their relations, and their related ones in full, in <=50-ID chunks. */
   const load = async (ids: number[]) => {
-    for (const m of await source.getRelated(ids)) {
-      learn(m);
-      for (const edge of m.relations?.edges ?? []) {
-        const node = edge.node as RelationEdge["node"] & Partial<Media>;
-        if (node.relations) learn(node as Media);
+    for (let i = 0; i < ids.length; i += MAX_RELATED_BATCH) {
+      for (const m of await source.getRelated(ids.slice(i, i + MAX_RELATED_BATCH))) {
+        learn(m);
+        for (const edge of m.relations?.edges ?? []) {
+          const node = edge.node as RelationEdge["node"] & Partial<Media>;
+          if (node.relations) learn(node as Media);
+        }
       }
     }
   };
