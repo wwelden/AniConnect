@@ -3,7 +3,7 @@
  * AniList's activity feed, for a time range in plain words, in the user's time zone.
  */
 import type { FuzzyDate, ListActivity, ListItem, TitleLanguage } from "./anilist";
-import { displayTitle, formatDate } from "./logic";
+import { createFormatterCache, displayTitle, fixedOffsetMs, formatDate } from "./logic";
 import { parts } from "./whatsnext";
 
 export interface Day {
@@ -13,26 +13,50 @@ export interface Day {
   day: number;
 }
 
+const offsetFormatters = createFormatterCache(
+  (timeZone) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hourCycle: "h23",
+    }),
+);
+
 /** How far a zone's wall clock is ahead of UTC at an instant, in ms. */
 function zoneOffset(ms: number, timeZone: string): number {
-  const fields = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "numeric",
-    minute: "numeric",
-    second: "numeric",
-    hourCycle: "h23",
-  }).formatToParts(ms);
-  const n = (type: Intl.DateTimeFormatPartTypes) => Number(fields.find((f) => f.type === type)?.value);
-  const wall = Date.UTC(n("year"), n("month") - 1, n("day"), n("hour") % 24, n("minute"), n("second"));
+  const fixed = fixedOffsetMs(timeZone);
+  if (fixed !== null && Number.isFinite(ms)) return fixed;
+  const fields = offsetFormatters.get(timeZone).formatToParts(ms);
+  let year = 0;
+  let month = 0;
+  let day = 0;
+  let hour = 0;
+  let minute = 0;
+  let second = 0;
+  for (const f of fields) {
+    switch (f.type) {
+      case "year": year = Number(f.value); break;
+      case "month": month = Number(f.value); break;
+      case "day": day = Number(f.value); break;
+      case "hour": hour = Number(f.value); break;
+      case "minute": minute = Number(f.value); break;
+      case "second": second = Number(f.value); break;
+    }
+  }
+  const wall = Date.UTC(year, month - 1, day, hour % 24, minute, second);
   return wall - Math.floor(ms / 1000) * 1000;
 }
 
 /** The calendar date of an instant in a zone. */
 export function dayOf(ms: number, timeZone: string): Day {
-  const d = new Date(ms + zoneOffset(ms, timeZone));
+  const fixed = fixedOffsetMs(timeZone);
+  const offset = fixed !== null && Number.isFinite(ms) ? fixed : zoneOffset(ms, timeZone);
+  const d = new Date(ms + offset);
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
 }
 
@@ -47,13 +71,19 @@ export function shift(d: Day, by: { days?: number; months?: number; years?: numb
 /** The instant a date starts (local midnight) in a zone. */
 export function startOf(d: Day, timeZone: string): number {
   const utc = Date.UTC(d.year, d.month - 1, d.day);
+  const fixed = fixedOffsetMs(timeZone);
+  if (fixed !== null && Number.isFinite(utc)) return utc - fixed;
   // Two passes settle the offset when midnight is near a daylight-saving change.
-  const first = utc - zoneOffset(utc, timeZone);
-  const start = utc - zoneOffset(first, timeZone);
+  const offset1 = zoneOffset(utc, timeZone);
+  const first = utc - offset1;
+  const offset2 = zoneOffset(first, timeZone);
+  if (offset2 === offset1) return first;
+  const start = utc - offset2;
   // Where clocks jump forward at midnight (America/Santiago), midnight doesn't exist and
   // `start` lands on the day before; the day starts when the clocks jump.
-  const got = dayOf(start, timeZone);
-  return got.day === d.day && got.month === d.month ? start : utc - zoneOffset(start, timeZone);
+  const offset3 = zoneOffset(start, timeZone);
+  const got = new Date(start + offset3);
+  return got.getUTCDate() === d.day && got.getUTCMonth() + 1 === d.month ? start : utc - offset3;
 }
 
 export interface Range {
@@ -268,10 +298,16 @@ export function parsePeriod(period: string, now: number, timeZone: string): Rang
   );
 }
 
+type DateParts = ReturnType<typeof parts>;
+
+/** "Tue, Nov 17, 2026" */
+function formatDayParts(p: DateParts, withYear = true): string {
+  return `${p.weekday}, ${p.month} ${p.day}${withYear ? `, ${p.year}` : ""}`;
+}
+
 /** "Tue, Nov 17, 2026" */
 function dayLabel(ms: number, timeZone: string, withYear = true): string {
-  const p = parts(ms, timeZone);
-  return `${p.weekday}, ${p.month} ${p.day}${withYear ? `, ${p.year}` : ""}`;
+  return formatDayParts(parts(ms, timeZone), withYear);
 }
 
 /** What an activity says, in plain words: "watched episodes 3-5", "completed", "added to plan to watch". */
@@ -347,17 +383,23 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
   }
   const lines = [`List activity${o.following ? " from people you follow" : ""}${about}, ${span} (${o.timeZone}), newest first:`];
   const thisYear = parts(o.now, o.timeZone).year;
-  const dayOfUpdate = (a: ListActivity) => {
-    const ms = a.createdAt * 1000;
-    return dayLabel(ms, o.timeZone, parts(ms, o.timeZone).year !== thisYear);
+  const infoCache: ({ day: string; time: string } | undefined)[] = new Array(activities.length);
+  const infoAt = (idx: number) => {
+    let info = infoCache[idx];
+    if (!info) {
+      const p = parts(activities[idx]!.createdAt * 1000, o.timeZone);
+      info = { day: formatDayParts(p, p.year !== thisYear), time: p.time };
+      infoCache[idx] = info;
+    }
+    return info;
   };
   const titleOf = (a: ListActivity) => (a.media ? displayTitle(a.media.title, o.language) : "(deleted show)");
-  const timeOf = (a: ListActivity) => parts(a.createdAt * 1000, o.timeZone).time;
   let currentDay = "";
   let grouped = false;
   for (let i = 0; i < activities.length; i++) {
     const a = activities[i]!;
-    const day = dayOfUpdate(a);
+    const info = infoAt(i);
+    const day = info.day;
     if (day !== currentDay) {
       lines.push(day);
       currentDay = day;
@@ -365,11 +407,14 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
     // Plan-to-watch adds in a row, close together on one day: a list import reads as one
     // line, not hundreds. One show's history keeps each of its updates.
     let end = i;
-    const joins = (prev: ListActivity, next: ListActivity | undefined) =>
-      next !== undefined && isPlanAdd(next) && prev.createdAt - next.createdAt <= BULK_GAP && dayOfUpdate(next) === day;
-    while (!o.following && !o.show && isPlanAdd(a) && joins(activities[end]!, activities[end + 1])) end++;
-    const run = activities.slice(i, end + 1);
-    if (run.length >= BULK_ADDS) {
+    const joins = (prev: ListActivity, nextIdx: number) => {
+      const next = activities[nextIdx];
+      return next !== undefined && isPlanAdd(next) && prev.createdAt - next.createdAt <= BULK_GAP && infoAt(nextIdx).day === day;
+    };
+    while (!o.following && !o.show && isPlanAdd(a) && joins(activities[end]!, end + 1)) end++;
+    const runLength = end - i + 1;
+    if (runLength >= BULK_ADDS) {
+      const run = activities.slice(i, end + 1);
       const named = run.length <= BULK_ALL_TITLES ? run : run.slice(0, 3);
       // Entries named alike say which is which: by format (a light novel and its manga), or by
       // ID when their formats match too (the two Hunter x Hunter series).
@@ -386,13 +431,13 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
       const shown = named.map(label).join(", ");
       const titles = run.length <= BULK_ALL_TITLES ? shown : `${shown} and ${run.length - 3} more`;
       // Newest first, so the run starts at its last update.
-      const when = timeSpan(timeOf(run.at(-1)!), timeOf(a));
+      const when = timeSpan(infoAt(end).time, info.time);
       lines.push(`- ${when}: added ${run.length} ${o.manga ? "titles to plan to read" : "shows to plan to watch"} (${titles})`);
       grouped = true;
       i = end;
       continue;
     }
-    lines.push(`- ${timeOf(a)} ${o.following ? (a.user?.name ?? "Unknown user") + " · " : ""}${titleOf(a)}: ${describeActivity(a, o.manga)}`);
+    lines.push(`- ${info.time} ${o.following ? (a.user?.name ?? "Unknown user") + " · " : ""}${titleOf(a)}: ${describeActivity(a, o.manga)}`);
   }
   if (o.truncated && o.following) lines.push("More updates available. Try a shorter range.");
   if (o.truncated && !o.following) {
@@ -408,11 +453,11 @@ export function formatHistory(activities: ListActivity[], o: HistoryOptions): st
 const FINISH = /^(completed|rewatched|reread)$/;
 
 /** The time a finish date on the list could mean, as a Range: a day, a month, or a year. */
-function dateRange(d: FuzzyDate, timeZone: string): Range | null {
+function dateRange(d: FuzzyDate, startOfDay: (day: Day) => number): Range | null {
   if (!d.year) return null;
   const first = { year: d.year, month: d.month ?? 1, day: (d.month && d.day) || 1 };
   const last = shift(first, d.month && d.day ? { days: 1 } : d.month ? { months: 1 } : { years: 1 });
-  return { start: startOf(first, timeZone), end: startOf(last, timeZone) };
+  return { start: startOfDay(first), end: startOfDay(last) };
 }
 
 /**
@@ -423,8 +468,20 @@ function dateRange(d: FuzzyDate, timeZone: string): Range | null {
 export function formatFinished(list: ListItem[], activities: ListActivity[], o: HistoryOptions): string {
   const span = rangeLabel(o);
   const about = o.show ? ` (${o.show})` : "";
-  const thisYear = parts(o.now, o.timeZone).year;
-  const endOfToday = startOf(shift(dayOf(o.now, o.timeZone), { days: 1 }), o.timeZone);
+  const today = dayOf(o.now, o.timeZone);
+  const thisYear = today.year;
+  const dayStarts = fixedOffsetMs(o.timeZone) === null ? new Map<number, number>() : null;
+  const startOfDay = (d: Day): number => {
+    if (!dayStarts) return startOf(d, o.timeZone);
+    const key = d.year * 10_000 + d.month * 100 + d.day;
+    let ms = dayStarts.get(key);
+    if (ms === undefined) {
+      ms = startOf(d, o.timeZone);
+      dayStarts.set(key, ms);
+    }
+    return ms;
+  };
+  const endOfToday = startOfDay(shift(today, { days: 1 }));
   /** `fromFeed`: the day was read in the zone, rather than being a date from the list. */
   const finishes = new Map<number, { title: string; when: string; at: number; fromFeed?: boolean }>();
   /** When each dated show on the list was finished, by the list. */
@@ -434,7 +491,7 @@ export function formatFinished(list: ListItem[], activities: ListActivity[], o: 
     // finished and then rewatched and paused or dropped, or put back in Plan to watch for
     // a rewatch, was still finished then.
     const d = e.completedAt;
-    const r = d ? dateRange(d, o.timeZone) : null;
+    const r = d ? dateRange(d, startOfDay) : null;
     if (!r) continue;
     dated.set(e.media.id, r);
     // A full date counts when its day overlaps the range; a month or year only when all of
@@ -459,7 +516,8 @@ export function formatFinished(list: ListItem[], activities: ListActivity[], o: 
     if (a.status === "completed" && r && !(at >= r.start && at < r.end)) continue;
     // Activities are newest first, so a show finished twice in the range keeps its latest.
     exact.add(a.media.id);
-    const when = dayLabel(at, o.timeZone, parts(at, o.timeZone).year !== thisYear);
+    const p = parts(at, o.timeZone);
+    const when = formatDayParts(p, p.year !== thisYear);
     const title = `${displayTitle(a.media.title, o.language)}${a.status === "rewatched" ? " (rewatch)" : a.status === "reread" ? " (reread)" : ""}`;
     finishes.set(a.media.id, { title, when, at, fromFeed: true });
   }

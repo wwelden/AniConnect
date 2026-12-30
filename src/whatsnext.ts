@@ -3,7 +3,7 @@
  * times, shows on hold with episodes left, and the next season of finished shows.
  */
 import type { ExternalLink, ListStatus, Media, RelationEdge, TitleLanguage } from "./anilist";
-import { displayTitle, statusLabel } from "./logic";
+import { createFormatterCache, displayTitle, fixedOffsetMs, statusLabel } from "./logic";
 import { AIRED as AIRED_STATUSES, SERIES_FORMATS } from "./resolve";
 
 const WATCHING = new Set<ListStatus>(["CURRENT", "REPEATING"]);
@@ -52,25 +52,70 @@ export function upcoming(m: Pick<Media, "nextAiringEpisode">, now: number): Medi
   return next && next.airingAt * 1000 > now ? next : null;
 }
 
+const SHORT_WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+const MONTH_INDEX: Record<string, number> = {
+  Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5,
+  Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11,
+};
+
+const partsFormatters = createFormatterCache(
+  (timeZone) =>
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }),
+);
+
 /** Date and time parts in a zone, assembled by hand so the text doesn't depend on the ICU version. */
 export function parts(ms: number, timeZone: string) {
-  const fields = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    weekday: "short",
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  }).formatToParts(ms);
-  const get = (type: Intl.DateTimeFormatPartTypes) => fields.find((f) => f.type === type)?.value ?? "";
+  const fixed = fixedOffsetMs(timeZone);
+  if (fixed !== null) {
+    const d = new Date(ms + fixed);
+    if (!Number.isNaN(d.getTime())) {
+      const hour24 = d.getUTCHours();
+      const hour12 = hour24 % 12 || 12;
+      const minute = d.getUTCMinutes();
+      return {
+        weekday: SHORT_WEEKDAYS[d.getUTCDay()]!,
+        month: SHORT_MONTHS[d.getUTCMonth()]!,
+        day: d.getUTCDate(),
+        year: d.getUTCFullYear(),
+        time: `${hour12}:${minute < 10 ? "0" : ""}${minute} ${hour24 < 12 ? "AM" : "PM"}`,
+      };
+    }
+  }
+  const fields = partsFormatters.get(timeZone).formatToParts(ms);
+  let weekday = "";
+  let month = "";
+  let day = "";
+  let year = "";
+  let hour = "";
+  let minute = "";
+  let dayPeriod = "";
+  for (const f of fields) {
+    switch (f.type) {
+      case "weekday": weekday = f.value; break;
+      case "month": month = f.value; break;
+      case "day": day = f.value; break;
+      case "year": year = f.value; break;
+      case "hour": hour = f.value; break;
+      case "minute": minute = f.value; break;
+      case "dayPeriod": dayPeriod = f.value; break;
+    }
+  }
   return {
-    weekday: get("weekday"),
-    month: get("month"),
-    day: Number(get("day")),
-    year: Number(get("year")),
-    time: `${get("hour")}:${get("minute")} ${get("dayPeriod")}`,
+    weekday,
+    month,
+    day: Number(day),
+    year: Number(year),
+    time: `${hour}:${minute} ${dayPeriod}`,
   };
 }
 
@@ -82,8 +127,7 @@ export function formatAirTime(airingAt: number, now: number, timeZone: string): 
   const at = parts(airingAt * 1000, timeZone);
   const today = parts(now, timeZone);
   // Whole calendar days between the two local dates.
-  const dayNumber = (p: ReturnType<typeof parts>) =>
-    Date.UTC(p.year, ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"].indexOf(p.month), p.day);
+  const dayNumber = (p: ReturnType<typeof parts>) => Date.UTC(p.year, MONTH_INDEX[p.month] ?? -1, p.day);
   const days = Math.round((dayNumber(at) - dayNumber(today)) / 86_400_000);
   const relative = days <= 0 ? "today" : days === 1 ? "tomorrow" : `in ${days} days`;
   // UTC is named too: it's what the hosted server falls back to when the user's zone is unknown.
@@ -93,8 +137,9 @@ export function formatAirTime(airingAt: number, now: number, timeZone: string): 
 
 /** Throws a readable error for an unknown time zone (IANA name or offset like "-05:00"). */
 export function checkTimeZone(timeZone: string): string {
+  if (fixedOffsetMs(timeZone) !== null) return timeZone;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone });
+    partsFormatters.get(timeZone);
     return timeZone;
   } catch {
     throw new Error(`Unknown time zone "${timeZone}". Use an IANA name like "America/New_York".`);

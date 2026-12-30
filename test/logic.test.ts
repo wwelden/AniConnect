@@ -73,6 +73,38 @@ describe("matchesTitle", () => {
   test("ignores accents", () => {
     expect(matchesTitle({ title: { romaji: "Pokémon", english: null, native: null }, synonyms: [] }, "pokemon")).toBe(true);
   });
+
+  test("handles empty queries and never returns stale results when media title or synonyms are mutated", () => {
+    const mutable = {
+      title: { romaji: "Shingeki no Kyojin", english: "Attack on Titan" as string | null, native: null as string | null },
+      synonyms: ["AoT"],
+    };
+    expect(matchesTitle(mutable, "   ")).toBe(true);
+    expect(matchesTitle(mutable, "attack")).toBe(true);
+    expect(matchesTitle(mutable, "aot")).toBe(true);
+
+    // Mutate title fields in place
+    mutable.title.english = "Frieren";
+    expect(matchesTitle(mutable, "attack")).toBe(false);
+    expect(matchesTitle(mutable, "frieren")).toBe(true);
+
+    // Mutate synonyms length (push/pop)
+    mutable.synonyms.push("SnK");
+    expect(matchesTitle(mutable, "snk")).toBe(true);
+    mutable.synonyms.pop();
+    expect(matchesTitle(mutable, "snk")).toBe(false);
+
+    // Mutate synonym element in place (same array reference and length)
+    mutable.synonyms[0] = "Titan";
+    expect(matchesTitle(mutable, "aot")).toBe(false);
+    expect(matchesTitle(mutable, "titan")).toBe(true);
+
+    // Replace synonyms array reference while reusing the same title object
+    const other = { title: mutable.title, synonyms: ["DifferentAlias"] };
+    expect(matchesTitle(other, "differentalias")).toBe(true);
+    expect(matchesTitle(other, "titan")).toBe(false);
+    expect(matchesTitle(mutable, "titan")).toBe(true);
+  });
 });
 
 describe("planProgress", () => {

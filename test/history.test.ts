@@ -510,4 +510,18 @@ describe("watch_history tool", () => {
     expect((await call("watch_history", { period: "a while ago" })).text).toContain("Couldn't read the time range");
     expect((await call("watch_history", { timeZone: "Mars/Olympus" })).text).toContain("Unknown time zone");
   });
+
+  test("prior-year activities include the year in both history and finished output", async () => {
+    fake.seedActivity([
+      { anime: "Sousou no Frieren", status: "watched episode", progress: "1", at: "2025-12-31T23:30:00Z" },
+      { anime: "ONE PIECE", status: "completed", at: "2025-12-31T23:45:00Z" },
+    ]);
+    const hist = await call("watch_history", { period: "2025-12-31", timeZone: "-05:00" });
+    expect(hist.text).toContain("Wed, Dec 31, 2025\n- 6:45 PM ONE PIECE: completed\n- 6:30 PM Frieren");
+    const fin = await call("watch_history", { period: "2025-12-31", finished: true, timeZone: "+05:30" });
+    // 2025-12-31T23:45:00Z is already Thu, Jan 1, 2026 in +05:30, so not in 2025-12-31 (+05:30).
+    expect(fin.text).toContain("No finished shows found");
+    const finNext = await call("watch_history", { period: "2026-01-01", finished: true, timeZone: "+05:30" });
+    expect(finNext.text).toContain("- Thu, Jan 1: ONE PIECE");
+  });
 });

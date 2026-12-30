@@ -6,9 +6,10 @@ import { describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { AniListClient, parseTimeZone } from "../src/anilist";
-import { todayFuzzy } from "../src/logic";
+import { dayOf, startOf } from "../src/history";
+import { createFormatterCache, MAX_ZONE_CACHE, todayFuzzy } from "../src/logic";
 import { createServer } from "../src/server";
-import { formatAirTime } from "../src/whatsnext";
+import { checkTimeZone, formatAirTime, parts } from "../src/whatsnext";
 import { FakeAniList } from "./support/fake-anilist";
 
 const EP8_AIRS = 1795183200; // Apothecary Diaries S3 episode 8: 2026-11-20 14:00 UTC
@@ -266,5 +267,179 @@ describe("watch_history on the hosted server with no time zone known", () => {
     const { call } = await connect(null, NOW);
     const r = await call("watch_history", { period: "today" });
     expect(r.text).not.toContain("Times and days are in UTC");
+  });
+});
+
+describe("fixed-offset fast path matches Intl.DateTimeFormat identically", () => {
+  function intlParts(ms: number, timeZone: string) {
+    const fields = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    }).formatToParts(ms);
+    const get = (type: Intl.DateTimeFormatPartTypes) => fields.find((f) => f.type === type)?.value ?? "";
+    return {
+      weekday: get("weekday"),
+      month: get("month"),
+      day: Number(get("day")),
+      year: Number(get("year")),
+      time: `${get("hour")}:${get("minute")} ${get("dayPeriod")}`,
+    };
+  }
+
+  function intlFuzzy(now: Date, timeZone: string) {
+    const fields = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+    }).formatToParts(now);
+    const get = (type: Intl.DateTimeFormatPartTypes) => Number(fields.find((f) => f.type === type)?.value);
+    return { year: get("year"), month: get("month"), day: get("day") };
+  }
+
+  test("edge hours (midnight, noon, 12:05, 1:05), half-hour/negative/UTC offsets, and leap days", () => {
+    const zones = ["UTC", "+00:00", "-00:00", "-05:00", "+05:30", "+05:45", "-03:30", "+14:00", "-12:00"];
+    const timestamps = [
+      Date.parse("2024-02-28T23:30:00Z"),
+      Date.parse("2024-02-29T00:00:00Z"),
+      Date.parse("2024-02-29T00:05:00Z"),
+      Date.parse("2024-02-29T12:00:00Z"),
+      Date.parse("2024-02-29T12:05:00Z"),
+      Date.parse("2024-02-29T13:05:00Z"),
+      Date.parse("2024-02-29T18:30:00Z"), // midnight in +05:30
+      Date.parse("2024-02-29T23:59:59Z"),
+      Date.parse("2026-12-31T18:30:00Z"), // Jan 1 2027 12:00 AM in +05:30
+      Date.parse("2026-12-31T23:59:00Z"),
+      Date.parse("2026-01-01T00:00:00Z"),
+      Date.parse("2026-01-01T04:59:00Z"), // Dec 31 2025 11:59 PM in -05:00
+    ];
+
+    for (const tz of zones) {
+      for (const ms of timestamps) {
+        expect(parts(ms, tz)).toEqual(intlParts(ms, tz));
+        const fuzzy = todayFuzzy(new Date(ms), tz);
+        expect(fuzzy).toEqual(intlFuzzy(new Date(ms), tz));
+        expect(dayOf(ms, tz)).toEqual({ year: fuzzy.year!, month: fuzzy.month!, day: fuzzy.day! });
+      }
+    }
+
+    // Spot-check exact 12-hour clock formatting on UTC
+    expect(parts(Date.parse("2024-02-29T00:00:00Z"), "UTC").time).toBe("12:00 AM");
+    expect(parts(Date.parse("2024-02-29T00:05:00Z"), "UTC").time).toBe("12:05 AM");
+    expect(parts(Date.parse("2024-02-29T12:00:00Z"), "UTC").time).toBe("12:00 PM");
+    expect(parts(Date.parse("2024-02-29T12:05:00Z"), "UTC").time).toBe("12:05 PM");
+    expect(parts(Date.parse("2024-02-29T13:05:00Z"), "UTC").time).toBe("1:05 PM");
+    // Half-hour offset crossing midnight on a leap day
+    expect(parts(Date.parse("2024-02-29T18:30:00Z"), "+05:30")).toEqual({
+      weekday: "Fri",
+      month: "Mar",
+      day: 1,
+      year: 2024,
+      time: "12:00 AM",
+    });
+    // startOf for fixed offsets
+    expect(startOf({ year: 2024, month: 2, day: 29 }, "UTC")).toBe(Date.parse("2024-02-29T00:00:00Z"));
+    expect(startOf({ year: 2024, month: 2, day: 29 }, "-05:00")).toBe(Date.parse("2024-02-29T05:00:00Z"));
+    expect(startOf({ year: 2024, month: 2, day: 29 }, "+05:30")).toBe(Date.parse("2024-02-28T18:30:00Z"));
+  });
+
+  test("fixed offsets and UTC skip Intl.DateTimeFormat completely", () => {
+    const RealDTF = Intl.DateTimeFormat;
+    let constructed = 0;
+    const SpyDTF = function (this: unknown, ...args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      constructed++;
+      return new RealDTF(...args);
+    } as unknown as typeof Intl.DateTimeFormat;
+    SpyDTF.supportedLocalesOf = RealDTF.supportedLocalesOf;
+    Intl.DateTimeFormat = SpyDTF;
+    try {
+      const ms = Date.parse("2024-02-29T12:05:00Z");
+      for (const tz of ["UTC", "-05:00", "+05:30", "+14:00"]) {
+        checkTimeZone(tz);
+        parts(ms, tz);
+        todayFuzzy(new Date(ms), tz);
+        dayOf(ms, tz);
+        startOf({ year: 2024, month: 2, day: 29 }, tz);
+      }
+      expect(constructed).toBe(0);
+    } finally {
+      Intl.DateTimeFormat = RealDTF;
+    }
+  });
+});
+
+describe("bounded Intl.DateTimeFormat cache", () => {
+  test("evicts oldest entries at capacity and never caches invalid zones", () => {
+    const cache = createFormatterCache((timeZone) => new Intl.DateTimeFormat("en-US", { timeZone }), 3);
+    const a = cache.get("America/New_York");
+    expect(cache.get("America/New_York")).toBe(a);
+    expect(cache.size).toBe(1);
+
+    expect(() => cache.get("Mars/Olympus")).toThrow();
+    expect(() => cache.get("+24:00")).toThrow();
+    expect(cache.size).toBe(1);
+
+    const b = cache.get("Europe/London");
+    const c = cache.get("Asia/Tokyo");
+    expect(cache.size).toBe(3);
+
+    // Adding a 4th zone evicts the oldest ("America/New_York") while keeping size bounded at 3.
+    cache.get("Australia/Sydney");
+    expect(cache.size).toBe(3);
+    expect(cache.get("Europe/London")).toBe(b);
+    expect(cache.get("Asia/Tokyo")).toBe(c);
+    expect(cache.get("America/New_York")).not.toBe(a);
+    expect(cache.size).toBe(3);
+  });
+
+  test("reuses formatters for IANA zones, evicts past MAX_ZONE_CACHE, and never caches invalid zones", () => {
+    const RealDTF = Intl.DateTimeFormat;
+    let constructed = 0;
+    const SpyDTF = function (this: unknown, ...args: ConstructorParameters<typeof Intl.DateTimeFormat>) {
+      constructed++;
+      return new RealDTF(...args);
+    } as unknown as typeof Intl.DateTimeFormat;
+    SpyDTF.supportedLocalesOf = RealDTF.supportedLocalesOf;
+    Intl.DateTimeFormat = SpyDTF;
+    try {
+      const supported = Intl.supportedValuesOf("timeZone").filter((z) => z !== "UTC");
+      const batch = supported.slice(0, MAX_ZONE_CACHE + 1);
+      const ms = Date.parse("2026-11-17T12:00:00Z");
+
+      // Warm every zone in batch[0..MAX_ZONE_CACHE-1]
+      for (let i = 0; i < MAX_ZONE_CACHE; i++) {
+        parts(ms, batch[i]!);
+      }
+      const afterFill = constructed;
+      // Calling all MAX_ZONE_CACHE zones again should be 100% cache hits
+      for (let i = 0; i < MAX_ZONE_CACHE; i++) {
+        parts(ms, batch[i]!);
+        checkTimeZone(batch[i]!);
+      }
+      expect(constructed).toBe(afterFill);
+
+      // Invalid zones throw the exact error and do not evict cached entries
+      expect(() => checkTimeZone("Mars/Olympus")).toThrow('Unknown time zone "Mars/Olympus". Use an IANA name like "America/New_York".');
+      expect(() => checkTimeZone("+24:00")).toThrow('Unknown time zone "+24:00"');
+      expect(() => checkTimeZone("+05:60")).toThrow('Unknown time zone "+05:60"');
+      const afterInvalid = constructed;
+      parts(ms, batch[0]!);
+      expect(constructed).toBe(afterInvalid);
+
+      // Inserting one more valid IANA zone evicts batch[0], so re-querying batch[0] constructs a new formatter
+      parts(ms, batch[MAX_ZONE_CACHE]!);
+      const afterOverflow = constructed;
+      expect(afterOverflow).toBe(afterInvalid + 1);
+      parts(ms, batch[0]!);
+      expect(constructed).toBe(afterOverflow + 1);
+    } finally {
+      Intl.DateTimeFormat = RealDTF;
+    }
   });
 });

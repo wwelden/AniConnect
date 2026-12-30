@@ -60,7 +60,21 @@ describe("formatAirTime", () => {
 
   test("rejects unknown time zones", () => {
     expect(() => checkTimeZone("Mars/Olympus")).toThrow("Unknown time zone");
+    expect(() => checkTimeZone("+24:00")).toThrow("Unknown time zone");
+    expect(() => checkTimeZone("+05:60")).toThrow("Unknown time zone");
     expect(checkTimeZone("America/New_York")).toBe("America/New_York");
+    expect(checkTimeZone("UTC")).toBe("UTC");
+    expect(checkTimeZone("-05:00")).toBe("-05:00");
+    expect(checkTimeZone("+05:30")).toBe("+05:30");
+  });
+
+  test("formats half-hour offsets and midnight/noon accurately", () => {
+    expect(formatAirTime(Date.parse("2024-02-29T18:30:00Z") / 1000, Date.parse("2024-02-29T10:00:00Z"), "+05:30")).toBe(
+      "Fri, Mar 1 at 12:00 AM UTC+05:30 (tomorrow)",
+    );
+    expect(formatAirTime(Date.parse("2024-02-29T12:05:00Z") / 1000, Date.parse("2024-02-29T00:00:00Z"), "UTC")).toBe(
+      "Thu, Feb 29 at 12:05 PM UTC (today)",
+    );
   });
 });
 
