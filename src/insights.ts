@@ -151,32 +151,50 @@ export async function compare(client: AniListClient, viewer: Viewer, type: Media
 }
 
 export async function reading(client: AniListClient, viewer: Viewer, show?: Media, all = false) {
+  if (show) {
+    const detail =
+      show.relations && show.externalLinks !== undefined
+        ? show
+        : await client.getMedia(show.id, { oneShow: true, relations: true });
+    const lines: string[] = [
+      describeEntry(detail, detail.mediaListEntry, viewer),
+      ...aboutLines(detail, viewer.displayAdultContent),
+    ];
+    for (const l of detail.externalLinks ?? [])
+      if (!l.isDisabled && l.url?.startsWith("https://")) lines.push(`${l.site}: ${l.url}`);
+    const seen = new Set(
+      (detail.relations?.edges ?? [])
+        .filter((e) => e.node.mediaListEntry && e.node.mediaListEntry.status !== "PLANNING")
+        .map((e) => e.node.id),
+    );
+    const ids = new Set(
+      (detail.relations?.edges ?? [])
+        .filter((e) => e.relationType === "SEQUEL" && e.node.type === "MANGA" && !seen.has(e.node.id))
+        .map((e) => e.node.id),
+    );
+    for (const m of await client.getMany([...ids].slice(0, 50))) {
+      if (m.mediaListEntry && m.mediaListEntry.status !== "PLANNING") continue;
+      if (!m.isAdult || viewer.displayAdultContent) lines.push("Sequel: " + describeEntry(m, m.mediaListEntry, viewer));
+    }
+    return lines.join("\n") || "No manga in progress or planned, and no unread sequels found.";
+  }
   const list = await client.getMyList(undefined, "MANGA");
   const done = list
     .filter((e) => e.status === "COMPLETED")
     .sort((a, b) => (b.completedAt?.year ?? 0) - (a.completedAt?.year ?? 0));
-  const fetched = await client.getMany(show ? [show.id] : done.slice(0, 50).map((e) => e.media.id), {
-    oneShow: !!show,
-  });
+  const fetched = await client.getRelations(done.slice(0, 50).map((e) => e.media.id));
   const lines: string[] = [];
-  const detail = fetched[0] ?? show;
-  if (show && detail) {
-    lines.push(describeEntry(detail, detail.mediaListEntry, viewer), ...aboutLines(detail, viewer.displayAdultContent));
-    for (const l of detail.externalLinks ?? [])
-      if (!l.isDisabled && l.url?.startsWith("https://")) lines.push(`${l.site}: ${l.url}`);
-  } else {
-    for (const status of ["CURRENT", "REPEATING", "PAUSED", "PLANNING"]) {
-      const group = list.filter((e) => e.status === status);
-      for (const e of group.slice(0, all ? group.length : 8)) {
-        const left = e.media.chapters ? Math.max(0, e.media.chapters - e.progress) : null;
-        lines.push(
-          describeEntry(e.media, e, viewer) + (left === null ? " · final count unknown" : ` · ${left} chapters left`),
-        );
-      }
-      if (!all && group.length > 8) lines.push(`${group.length - 8} more in ${status}. Pass all: true.`);
+  for (const status of ["CURRENT", "REPEATING", "PAUSED", "PLANNING"]) {
+    const group = list.filter((e) => e.status === status);
+    for (const e of group.slice(0, all ? group.length : 8)) {
+      const left = e.media.chapters ? Math.max(0, e.media.chapters - e.progress) : null;
+      lines.push(
+        describeEntry(e.media, e, viewer) + (left === null ? " · final count unknown" : ` · ${left} chapters left`),
+      );
     }
-    if (done.length > 50) lines.push("Checked sequels for 50 completed titles.");
+    if (!all && group.length > 8) lines.push(`${group.length - 8} more in ${status}. Pass all: true.`);
   }
+  if (done.length > 50) lines.push("Checked sequels for 50 completed titles.");
   const seen = new Set(list.filter((e) => e.status !== "PLANNING").map((e) => e.media.id));
   const ids = new Set(
     fetched.flatMap((m) =>
@@ -198,9 +216,14 @@ const FRANCHISE_ROUNDS = 8;
 /**
  * Follow only explicit same-medium continuity. Topologically order it with release dates breaking
  * ties. Each request reads two steps out from the titles at the edge (see getRelated), and a seed
- * that came with its relations is a step already taken, so most franchises take one or two.
+ * (plus any already-fetched media in `known`) is a step already taken, so most franchises take zero or one.
  */
-export async function franchise(client: AniListClient, viewer: Viewer, seed: Media) {
+export async function franchise(
+  client: AniListClient,
+  viewer: Viewer,
+  seed: Media,
+  known: ReadonlyMap<number, Media> = new Map(),
+) {
   const nodes = new Map<number, Media>();
   const pending = new Set<number>();
   const visited = new Set<number>();
@@ -222,8 +245,18 @@ export async function franchise(client: AniListClient, viewer: Viewer, seed: Med
       before.get(second)!.add(first);
     }
   };
-  if (seed.relations) add(seed);
-  else pending.add(seed.id);
+  /** Expand any pending IDs already fetched during title resolution (e.g. from searchMany), wave by wave. */
+  const drainKnown = () => {
+    while (nodes.size < FRANCHISE_TITLES) {
+      const ready = [...pending].filter((id) => known.get(id)?.relations);
+      if (!ready.length) break;
+      for (const id of ready) add(known.get(id)!);
+    }
+  };
+  const first = seed.relations ? seed : (known.get(seed.id) ?? seed);
+  if (first.relations) add(first);
+  else pending.add(first.id);
+  drainKnown();
   for (let round = 0; round < FRANCHISE_ROUNDS && pending.size && nodes.size < FRANCHISE_TITLES; round++) {
     const batch = [...pending].slice(0, FRANCHISE_TITLES - nodes.size);
     for (const id of batch) {
@@ -234,6 +267,7 @@ export async function franchise(client: AniListClient, viewer: Viewer, seed: Med
     for (const m of fetched) add(m);
     // Its neighbors come in full too, with relations of their own.
     for (const m of fetched) if (nodes.has(m.id)) for (const { node } of links(m)) add(node as Media);
+    drainKnown();
   }
   const date = (m: Media) =>
     (m.startDate?.year ?? 9999) * 10000 + (m.startDate?.month ?? 0) * 100 + (m.startDate?.day ?? 0);

@@ -30,6 +30,7 @@ describe("a request books what AniList charges for it", () => {
     expect(charge("{ a: Page { media { id } } b: Page { media { id } } }")).toBe(2);
     expect(charge("{ Page { a: media { id } b: media { id } } }")).toBe(2);
     expect(charge("{ MediaTagCollection { name } Page { media { id } } }")).toBe(2);
+    expect(charge("{ Viewer { favourites { anime(page: 1, perPage: 25) { nodes { id } } manga(page: 1, perPage: 25) { nodes { id } } } } }")).toBe(1);
   });
 
   const calls: [string, string, Record<string, unknown>][] = [
@@ -39,19 +40,28 @@ describe("a request books what AniList charges for it", () => {
     ["today's schedule", "search_anime", { airing: "today" }],
     ["picks", "search_anime", { personalized: true }],
     ["similar shows", "search_anime", { similarTo: "frieren" }],
+    ["similar shows by ID", "search_anime", { similarTo: 154587 }],
     ["what's next", "whats_next", {}],
+    ["what's next by anime ID", "whats_next", { anime: 154587 }],
+    ["what's next by manga ID", "whats_next", { anime: 118586 }],
     ["watch order", "whats_next", { anime: "naruto", order: true }],
+    ["cast by ID", "look_up", { find: "cast", name: 154587 }],
     ["history", "watch_history", { period: "this week" }],
+    ["my list tags", "search_my_list", { tags: ["Iyashikei"] }],
+    ["favorites list", "search_my_list", { favorites: true }],
+    ["set favorite by ID", "set_favorite", { anime: 154587 }],
+    ["remove favorite by name (combined anime+manga)", "set_favorite", { anime: "mob psycho", favorite: false }],
     ["several names", "update_shows", { dryRun: true, addOnly: true, updates: ["re zero", "chainsaw man", "steins gate", "mushoku tensei"].map((anime) => ({ anime })) }],
     ["a write", "set_progress", { anime: "jjk", episodes: 4 }],
   ];
   for (const [what, tool, args] of calls) {
     test(what, async () => {
-      const fake = personaFake();
+      const fake = personaFake().seedFavorites(["Mob Psycho 100"]);
       const limiter = new CountingLimiter(1000);
       const r = await (await connect(fake, limiter)).call(tool, args);
       expect(r.isError).toBe(false);
       expect(limiter.booked).toBe(fake.charged);
+      expect([...fake.unmodeled]).toEqual([]);
     });
   }
 });

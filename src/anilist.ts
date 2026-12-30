@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { tokenExpiry } from "./token";
+import { tokenExpiry, tokenUser } from "./token";
 
 export const ANILIST_ENDPOINT = "https://graphql.anilist.co";
 
@@ -93,10 +93,13 @@ export interface Media {
   averageScore: number | null;
   /** How many AniList users have it on their list; the resolver weighs a synonym against it. */
   popularity?: number | null;
-  siteUrl: string;
+  siteUrl?: string;
   /** Present while a show is airing on a known schedule. `airingAt` is in Unix seconds. */
   nextAiringEpisode: { episode: number; airingAt: number } | null;
   mediaListEntry: ListEntry | null;
+  /** Present when fetched with getMedia(..., { favoriteState: true }). */
+  isFavourite?: boolean;
+  isFavouriteBlocked?: boolean;
   /** Present when fetched with getMany, getRelated or searchAnime. */
   relations?: { edges: RelationEdge[] };
   /** Available on list entries, catalog results and one-show lookups. */
@@ -143,6 +146,12 @@ export interface ExternalLink {
  */
 export interface MediaOptions {
   oneShow?: boolean;
+}
+
+/** Extra fields `getMedia` can ask for in the same single-show request. */
+export interface GetMediaOptions extends MediaOptions {
+  relations?: boolean;
+  favoriteState?: boolean;
 }
 
 function oneShowFields(options: MediaOptions): string {
@@ -640,14 +649,66 @@ const MEDIA_FIELDS = `
   startDate { year month day }
   averageScore
   popularity
-  siteUrl
   nextAiringEpisode { episode airingAt }
+`;
+
+/** List media fields for anime: omits always-null manga counts (`chapters`, `volumes`). */
+const ANIME_LIST_MEDIA_FIELDS = `
+  id
+  type
+  title { romaji english native }
+  synonyms
+  episodes
+  duration
+  format
+  status
+  seasonYear
+  startDate { year month day }
+  averageScore
+  popularity
+  nextAiringEpisode { episode airingAt }
+`;
+
+/** List media fields for manga: omits always-null anime fields (`episodes`, `duration`, `seasonYear`, `nextAiringEpisode`). */
+const MANGA_LIST_MEDIA_FIELDS = `
+  id
+  type
+  title { romaji english native }
+  synonyms
+  chapters
+  volumes
+  format
+  status
+  startDate { year month day }
+  averageScore
+  popularity
+`;
+
+/** Lean media fields for display-only queries (browse, airing, recommendations, credits, favorites display). */
+const DISPLAY_MEDIA_FIELDS = `
+  id
+  type
+  title { romaji english native }
+  episodes
+  chapters
+  volumes
+  format
+  status
+  seasonYear
+  startDate { year month day }
+  averageScore
 `;
 
 /** What each related anime carries, wherever relations are fetched. */
 const RELATION_EDGE = `
   relationType
   node { id type format status episodes title { romaji english native } startDate { year month day } }
+`;
+
+/** Relation edge including the user's list status on each related node, so single-show lookups needn't load the full list. */
+const RELATION_EDGE_WITH_LIST = `
+  relationType
+  node { id type format status episodes title { romaji english native } startDate { year month day } mediaListEntry { status } }
 `;
 
 const ENTRY_FIELDS = `
@@ -666,8 +727,34 @@ const ENTRY_FIELDS = `
   customLists(asArray: true)
 `;
 
+/** Anime list entry fields: omits `progressVolumes`, which is manga-only. */
+const ANIME_ENTRY_FIELDS = `
+  id
+  status
+  progress
+  score(format: POINT_10_DECIMAL)
+  displayScore: score
+  startedAt { year month day }
+  completedAt { year month day }
+  repeat
+  notes
+  private
+  hiddenFromStatusLists
+  customLists(asArray: true)
+`;
+
+/** Lean entry fields for display-only queries (`describeEntry` + status checks). */
+const DISPLAY_ENTRY_FIELDS = `
+  status
+  progress
+  progressVolumes
+  displayScore: score
+  repeat
+  private
+`;
+
 /** What a list of someone's titles needs of each: enough to describe it with the user's entry. */
-const CREDIT_MEDIA = `${MEDIA_FIELDS} isAdult mediaListEntry { ${ENTRY_FIELDS} }`;
+const CREDIT_MEDIA = `${DISPLAY_MEDIA_FIELDS} isAdult mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`;
 
 /** A list as AniList's schema lets it come: missing, or with missing items. */
 type Holey<T> = (T | null | undefined)[] | null | undefined;
@@ -746,6 +833,8 @@ export class UserCache {
 export class AniListClient {
   /** When the token expires (ms), read from the JWT; null if it can't be decoded. */
   readonly tokenExpiresAt: number | null;
+  /** Positive integer AniList user ID from the JWT's `sub` claim, if present; avoids waiting on Viewer before user-scoped reads. */
+  private readonly tokenUserId: number | null;
   /** Clock for the list cache; createServer sets it so tests control expiry. */
   now: () => number = Date.now;
   /** How long one request may take; tests shorten it. */
@@ -777,7 +866,15 @@ export class AniListClient {
   ) {
     this.fetchFn = fetchFn ?? ((input, init) => fetch(input, init));
     this.tokenExpiresAt = tokenExpiry(token);
+    const sub = tokenUser(token);
+    const parsedSub = sub && /^\d+$/.test(sub) ? Number(sub) : Number.NaN;
+    this.tokenUserId = Number.isSafeInteger(parsedSub) && parsedSub > 0 ? parsedSub : null;
     cache.clients++;
+  }
+
+  /** The signed-in user's ID, directly from the JWT `sub` when numeric, else via `getViewer()`. */
+  private async viewerId(): Promise<number> {
+    return this.tokenUserId ?? (await this.getViewer()).id;
   }
 
   /**
@@ -1051,6 +1148,7 @@ export class AniListClient {
           (_, j) => `s${j}: Page(perPage: $perPage) {
             media(search: $search${j}, type: $type, sort: SEARCH_MATCH, isAdult: $isAdult) {
               ${MEDIA_FIELDS}
+              isAdult
               ${oneShowFields(options)}
               mediaListEntry { ${ENTRY_FIELDS} }
               relations { edges { ${RELATION_EDGE} } }
@@ -1098,10 +1196,10 @@ export class AniListClient {
             tag_in: $tags, minimumTagRank: $minimumTagRank, genre_not_in: $excludeGenres, tag_not_in: $excludeTags,
             onList: $onList, startDate_greater: $startAfter, startDate_lesser: $startBefore, episodes_lesser: $episodesBelow, chapters_lesser: $chaptersBelow
           ) {
-            ${MEDIA_FIELDS}
+            ${DISPLAY_MEDIA_FIELDS}
             genres isAdult
             ${tags ? "tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }" : ""}
-            mediaListEntry { ${ENTRY_FIELDS} }
+            mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }
             relations {
               edges {
                 relationType
@@ -1142,18 +1240,21 @@ export class AniListClient {
    * show on the list has none here.
    */
   async myTags(type: MediaType): Promise<Map<number, TagRank[]>> {
-    const [viewer, list] = await Promise.all([this.getViewer(), this.getMyList(undefined, type)]);
     const kept = this.cache.tags[type];
     if (kept && this.now() - kept.fetchedAt < MY_TAGS_TTL_MS) {
-      const shows = await kept.shows.catch(() => undefined);
+      const [list, shows] = await Promise.all([this.getMyList(undefined, type), kept.shows.catch(() => undefined)]);
       if (shows && list.every((e) => shows.has(e.media.id))) return shows;
     }
-    const shows = this.request<{ MediaListCollection: { lists: { entries: { mediaId: number; media: { tags: TagRank[] | null } | null }[] }[] } }>(
-      `query ($userId: Int, $type: MediaType) {
-        MediaListCollection(userId: $userId, type: $type) { lists { entries { mediaId media { tags { name rank } } } } }
-      }`,
-      { userId: viewer.id, type },
-    ).then((data) => new Map(data.MediaListCollection.lists.flatMap((l) => l.entries).map((e) => [e.mediaId, e.media?.tags ?? []])));
+    const shows = this.viewerId()
+      .then((userId) =>
+        this.request<{ MediaListCollection: { lists: { entries: { mediaId: number; media: { tags: TagRank[] | null } | null }[] }[] } }>(
+          `query ($userId: Int, $type: MediaType) {
+            MediaListCollection(userId: $userId, type: $type) { lists { entries { mediaId media { tags { name rank } } } } }
+          }`,
+          { userId, type },
+        ),
+      )
+      .then((data) => new Map(data.MediaListCollection.lists.flatMap((l) => l.entries).map((e) => [e.mediaId, e.media?.tags ?? []])));
     const fresh = { fetchedAt: this.now(), shows };
     this.cache.tags[type] = fresh;
     shows.catch(() => {
@@ -1176,7 +1277,7 @@ export class AniListClient {
               nodes {
                 rating
                 mediaRecommendation {
-                  ${MEDIA_FIELDS}
+                  ${DISPLAY_MEDIA_FIELDS}
                   isAdult
                   genres
                   tags { name rank isAdult isMediaSpoiler isGeneralSpoiler }
@@ -1204,7 +1305,7 @@ export class AniListClient {
       airingSchedules(airingAt_greater: $after, airingAt_lesser: $before, sort: [TIME]) {
         episode
         airingAt
-        media { ${MEDIA_FIELDS} genres isAdult mediaListEntry { ${ENTRY_FIELDS} } }
+        media { ${DISPLAY_MEDIA_FIELDS} popularity genres isAdult mediaListEntry { ${DISPLAY_ENTRY_FIELDS} } }
       }`;
     type SchedulePage = { pageInfo: { hasNextPage: boolean | null }; airingSchedules: Airing[] };
     const read = async (pages: number[]) => {
@@ -1230,24 +1331,36 @@ export class AniListClient {
 
   /**
    * AniList users' recommendations for a show, most voted first (25, the most AniList gives in a page), with
-   * the show's own relations, so its sequels and side stories can be told apart.
+   * the show's own relations, so its sequels and side stories can be told apart. Omit `type` for ID/link
+   * lookups so both anime and manga IDs work without a prior `getMedia` call.
    */
-  async getRecommendations(mediaId: number, type: MediaType = "ANIME"): Promise<{ relatedIds: number[]; recommendations: Recommendation[] }> {
+  async getRecommendations(
+    mediaId: number,
+    type?: MediaType,
+  ): Promise<{ media: { id: number; type?: string | null; title: MediaTitle }; relatedIds: number[]; recommendations: Recommendation[] }> {
     const data = await this.request<{
-      Media: { relations: { edges: { relationType: string; node: { id: number } }[] }; recommendations: { nodes: Recommendation[] } } | null;
+      Media: {
+        id: number;
+        type: string | null;
+        title: MediaTitle;
+        relations: { edges: { relationType: string; node: { id: number } }[] };
+        recommendations: { nodes: Recommendation[] };
+      } | null;
     }>(
       `query ($id: Int) {
-        Media(id: $id, type: ${type}) {
+        Media(id: $id${type ? `, type: ${type}` : ""}) {
+          id
+          type
+          title { romaji english native }
           relations { edges { relationType node { id } } }
           recommendations(sort: [RATING_DESC], perPage: 25) {
             nodes {
               rating
               mediaRecommendation {
-                ${MEDIA_FIELDS}
-                type
+                ${DISPLAY_MEDIA_FIELDS}
                 genres
                 isAdult
-                mediaListEntry { ${ENTRY_FIELDS} }
+                mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }
                 relations {
                   edges {
                     relationType
@@ -1260,9 +1373,15 @@ export class AniListClient {
         }
       }`,
       { id: mediaId },
-    );
-    if (!data.Media) throw new AniListError(`No ${type.toLowerCase()} found with id ${mediaId}.`);
+    ).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) return { Media: null };
+      throw err;
+    });
+    if (!data.Media) {
+      throw new AniListError(`No anime or manga found with id ${mediaId}. Check the number, or pass the show's name.`);
+    }
     return {
+      media: { id: data.Media.id, type: data.Media.type, title: data.Media.title },
       // A crossover (CHARACTER, OTHER: Isekai Quartet, another work by the author) isn't the show's franchise.
       relatedIds: data.Media.relations.edges
         .filter((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER")
@@ -1272,10 +1391,23 @@ export class AniListClient {
   }
 
   /** A show's characters, main ones first, with who voices each in one language. */
-  async castOf(mediaId: number, language: VoiceLanguage, perPage: number, page: number): Promise<{ edges: CastEdge[]; hasNextPage: boolean }> {
-    const { Media: m } = await this.request<{ Media: { characters: (Paged & { edges: Holey<{ role: string | null; node: RawName | null; voiceActors: Holey<RawName> }> }) | null } }>(
+  async castOf(
+    mediaId: number,
+    language: VoiceLanguage,
+    perPage: number,
+    page: number,
+  ): Promise<{ media: { id: number; type?: string | null; title: MediaTitle }; edges: CastEdge[]; hasNextPage: boolean }> {
+    const data = await this.request<{
+      Media: {
+        id?: number;
+        type?: string | null;
+        title?: MediaTitle;
+        characters: (Paged & { edges: Holey<{ role: string | null; node: RawName | null; voiceActors: Holey<RawName> }> }) | null;
+      } | null;
+    }>(
       `query ($id: Int, $language: StaffLanguage, $page: Int, $perPage: Int) {
         Media(id: $id) {
+          id type title { romaji english native }
           characters(sort: [ROLE, RELEVANCE], page: $page, perPage: $perPage) {
             pageInfo { hasNextPage }
             edges { role node { id name { full native } } voiceActors(language: $language) { id name { full native } } }
@@ -1283,21 +1415,34 @@ export class AniListClient {
         }
       }`,
       { id: mediaId, language, page, perPage },
-    );
+    ).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) return { Media: null };
+      throw err;
+    });
+    const m = data.Media;
+    if (!m) throw new AniListError(`No anime or manga found with id ${mediaId}. Check the number, or pass the show's name.`);
     const edges = peopleEdges(m.characters?.edges).map((e) => ({ ...e, voiceActors: present(e.voiceActors).map(withName) }));
-    return { edges, hasNextPage: Boolean(m.characters?.pageInfo?.hasNextPage) };
+    return {
+      media: { id: m.id ?? mediaId, type: m.type, title: m.title ?? { romaji: null, english: null, native: null } },
+      edges,
+      hasNextPage: Boolean(m.characters?.pageInfo?.hasNextPage),
+    };
   }
 
   /** A show's staff, most relevant first, and its studios (the animators and the producers). */
   async staffOf(mediaId: number, perPage: number, page: number) {
-    const { Media: m } = await this.request<{
+    const data = await this.request<{
       Media: {
+        id?: number;
+        type?: string | null;
+        title?: MediaTitle;
         staff: (Paged & { edges: Holey<{ role: string | null; node: RawName | null }> }) | null;
         studios: { edges: Holey<{ isMain: boolean; node: { id: number; name: string } | null }> } | null;
-      };
+      } | null;
     }>(
       `query ($id: Int, $page: Int, $perPage: Int) {
         Media(id: $id) {
+          id type title { romaji english native }
           staff(sort: [RELEVANCE], page: $page, perPage: $perPage) {
             pageInfo { hasNextPage }
             edges { role node { id name { full native } } }
@@ -1306,22 +1451,36 @@ export class AniListClient {
         }
       }`,
       { id: mediaId, page, perPage },
-    );
+    ).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) return { Media: null };
+      throw err;
+    });
+    const m = data.Media;
+    if (!m) throw new AniListError(`No anime or manga found with id ${mediaId}. Check the number, or pass the show's name.`);
     const studios = present(m.studios?.edges).flatMap((e) => (e.node ? [{ ...e, node: e.node }] : []));
-    return { edges: peopleEdges(m.staff?.edges), studios, hasNextPage: Boolean(m.staff?.pageInfo?.hasNextPage) };
+    return {
+      media: { id: m.id ?? mediaId, type: m.type, title: m.title ?? { romaji: null, english: null, native: null } },
+      edges: peopleEdges(m.staff?.edges),
+      studios,
+      hasNextPage: Boolean(m.staff?.pageInfo?.hasNextPage),
+    };
   }
 
   /** A show's reviews, most upvoted first, and how its scores spread. Reviewers aren't asked for. */
   async reviewsOf(mediaId: number, perPage: number, page: number) {
-    const { Media: m } = await this.request<{
+    const data = await this.request<{
       Media: {
+        id?: number;
+        type?: string | null;
+        title?: MediaTitle;
         averageScore: number | null;
         stats: { scoreDistribution: Holey<{ score: number | null; amount: number | null }> } | null;
         reviews: (Paged & { nodes: Holey<Review> }) | null;
-      };
+      } | null;
     }>(
       `query ($id: Int, $page: Int, $perPage: Int) {
         Media(id: $id) {
+          id type title { romaji english native }
           averageScore
           stats { scoreDistribution { score amount } }
           reviews(sort: [RATING_DESC], page: $page, perPage: $perPage) {
@@ -1331,8 +1490,14 @@ export class AniListClient {
         }
       }`,
       { id: mediaId, page, perPage },
-    );
+    ).catch((err) => {
+      if (err instanceof AniListError && err.status === 404) return { Media: null };
+      throw err;
+    });
+    const m = data.Media;
+    if (!m) throw new AniListError(`No anime or manga found with id ${mediaId}. Check the number, or pass the show's name.`);
     return {
+      media: { id: m.id ?? mediaId, type: m.type, title: m.title ?? { romaji: null, english: null, native: null } },
       averageScore: m.averageScore,
       distribution: present(m.stats?.scoreDistribution).flatMap((d) => (d.score != null && d.amount != null ? [{ score: d.score, amount: d.amount }] : [])),
       reviews: present(m.reviews?.nodes),
@@ -1414,12 +1579,16 @@ export class AniListClient {
   }
 
   /** An anime or manga by ID (AniList's IDs don't repeat across the two); `type` says which it is. */
-  async getMedia(mediaId: number): Promise<Media> {
+  async getMedia(mediaId: number, options: GetMediaOptions = {}): Promise<Media> {
     const data = await this.request<{ Media: Media | null }>(
       `query ($id: Int) {
         Media(id: $id) {
           ${MEDIA_FIELDS}
+          ${options.relations ? "isAdult" : ""}
+          ${options.favoriteState ? "isFavourite isFavouriteBlocked" : ""}
+          ${oneShowFields(options)}
           mediaListEntry { ${ENTRY_FIELDS} }
+          ${options.relations ? `relations { edges { ${RELATION_EDGE_WITH_LIST} } }` : ""}
         }
       }`,
       { id: mediaId },
@@ -1432,6 +1601,31 @@ export class AniListClient {
       throw new AniListError(`No anime or manga found with id ${mediaId}. Check the number, or pass the show's name.`);
     }
     return data.Media;
+  }
+
+  /**
+   * Fetches only `id` and `relations` for up to 50 shows already in hand (e.g. from the cached list),
+   * avoiding re-fetching full media and list entry fields. With `listStatus: true`, each related node
+   * also carries `mediaListEntry { status }` so single-show callers needn't load the full list.
+   */
+  async getRelations(
+    ids: number[],
+    options: { listStatus?: boolean } = {},
+  ): Promise<{ id: number; relations?: { edges: RelationEdge[] } }[]> {
+    if (ids.length === 0) return [];
+    const edge = options.listStatus ? RELATION_EDGE_WITH_LIST : RELATION_EDGE;
+    const data = await this.request<{ Page: { media: { id: number; relations?: { edges: RelationEdge[] } }[] } }>(
+      `query ($ids: [Int]) {
+        Page(perPage: 50) {
+          media(id_in: $ids) {
+            id
+            relations { edges { ${edge} } }
+          }
+        }
+      }`,
+      { ids },
+    );
+    return data.Page.media;
   }
 
   /** Fetches several anime (or manga) at once, with their relations (sequels, prequels, ...). */
@@ -1533,7 +1727,9 @@ export class AniListClient {
   }
 
   private async fetchMyList(type: MediaType): Promise<Map<number, ListItem>> {
-    const viewer = await this.getViewer();
+    const userId = await this.viewerId();
+    const entryFields = type === "MANGA" ? ENTRY_FIELDS : ANIME_ENTRY_FIELDS;
+    const mediaFields = type === "MANGA" ? MANGA_LIST_MEDIA_FIELDS : ANIME_LIST_MEDIA_FIELDS;
     const data = await this.request<{
       MediaListCollection: { lists: { entries: ListItem[] }[] };
     }>(
@@ -1541,13 +1737,13 @@ export class AniListClient {
         MediaListCollection(userId: $userId, type: $type) {
           lists {
             entries {
-              ${ENTRY_FIELDS}
-              media { ${MEDIA_FIELDS} genres isAdult }
+              ${entryFields}
+              media { ${mediaFields} genres isAdult }
             }
           }
         }
       }`,
-      { userId: viewer.id, type },
+      { userId, type },
     );
     // An entry can appear in more than one list (e.g. a status list and a custom list).
     const entries = new Map<number, ListItem>();
@@ -1621,7 +1817,10 @@ export class AniListClient {
     maxPages?: number;
     light?: (a: ListActivity) => boolean;
   }): Promise<{ activities: ListActivity[]; hasNextPage: boolean }> {
-    const viewer = await this.getViewer();
+    // `following: true` filters by `viewer.displayAdultContent`, fetched in parallel with page 1.
+    // Non-following uses the JWT numeric `sub` directly when available, else waits for `getViewer()`.
+    const viewerPromise = options.following ? this.getViewer() : undefined;
+    const userId = options.following ? undefined : await this.viewerId();
     const activities = new Map<number, ListActivity>();
     const pages = options.pages ?? 1;
     const maxPages = Math.max(pages, options.maxPages ?? pages);
@@ -1632,9 +1831,10 @@ export class AniListClient {
       for (const a of activities.values()) if (light(a)) n++;
       return Math.min(maxPages, pages + Math.floor(n / 50));
     };
+    let viewer: Viewer | undefined;
     let hasNextPage = true;
     for (let page = 1; hasNextPage && page <= allowed(); page++) {
-      const data = await this.request<{
+      const req = this.request<{
         Page: { pageInfo: { hasNextPage: boolean }; activities: (ListActivity | Record<string, never>)[] };
       }>(
         `query (${options.following ? "" : "$userId: Int,"} $mediaIds: [Int], $from: Int, $to: Int, $page: Int) {
@@ -1653,7 +1853,7 @@ export class AniListClient {
         }
       }`,
         {
-          userId: options.following ? undefined : viewer.id,
+          userId,
           mediaIds: options.mediaIds,
           // AniList's bounds are exclusive on both ends.
           from: options.from !== undefined ? options.from - 1 : undefined,
@@ -1661,9 +1861,12 @@ export class AniListClient {
           page,
         },
       );
+      let data;
+      if (viewerPromise && !viewer) [viewer, data] = await Promise.all([viewerPromise, req]);
+      else data = await req;
       // Activity logged while paging pushes older activity down a page; keep each once.
       for (const a of data.Page.activities.filter((a): a is ListActivity => "id" in a)) {
-        if (options.following && (!a.media || (!viewer.displayAdultContent && a.media.isAdult))) continue;
+        if (options.following && (!a.media || (!viewer!.displayAdultContent && a.media.isAdult))) continue;
         activities.set(a.id, a);
       }
       hasNextPage = data.Page.pageInfo.hasNextPage;
@@ -1743,35 +1946,89 @@ export class AniListClient {
 
   /**
    * The user's favorite anime (or manga), in the order they set on their profile, a page of
-   * FAVORITES_PAGE at a time (AniList's most), up to `pages` pages: one request each.
+   * FAVORITES_PAGE at a time (AniList's most), from `startPage` through `endPage`, stopping as
+   * soon as `hasNextPage` is false. Live AniList returns a bogus `pageInfo.total = 300` while
+   * `hasNextPage` is true (and nullable in the schema), so pagination never trusts `total`.
    */
-  async getFavorites(type: MediaType = "ANIME", pages = 1): Promise<{ media: Media[]; hasNextPage: boolean; total: number }> {
+  async getFavorites(
+    type: MediaType = "ANIME",
+    endPage = 1,
+    startPage = 1,
+    options: { display?: boolean } = {},
+  ): Promise<{ media: Media[]; hasNextPage: boolean; total: number }> {
     const field = type === "MANGA" ? "manga" : "anime";
-    const media: Media[] = [];
-    let hasNextPage = false;
-    let total = 0;
-    for (let page = 1; page <= pages; page++) {
+    const nodeFields = options.display
+      ? `${DISPLAY_MEDIA_FIELDS} mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`
+      : `${MEDIA_FIELDS} mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`;
+    const fetchPage = async (page: number) => {
       const data = await this.request<{
-        Viewer: { favourites: Record<string, { pageInfo: { hasNextPage: boolean; total: number }; nodes: Media[] }> };
+        Viewer: { favourites: Record<string, { pageInfo: { hasNextPage: boolean; total: number | null }; nodes: Media[] }> };
       }>(
         `query ($page: Int) {
           Viewer {
             favourites {
               ${field}(page: $page, perPage: ${FAVORITES_PAGE}) {
                 pageInfo { hasNextPage total }
-                nodes { ${MEDIA_FIELDS} mediaListEntry { ${ENTRY_FIELDS} } }
+                nodes { ${nodeFields} }
               }
             }
           }
         }`,
         { page },
       );
-      const found = data.Viewer.favourites[field]!;
+      return data.Viewer.favourites[field]!;
+    };
+    const media: Media[] = [];
+    let hasNextPage = false;
+    let total = 0;
+    for (let page = startPage; page <= endPage; page++) {
+      const found = await fetchPage(page);
       media.push(...found.nodes);
-      ({ hasNextPage, total } = found.pageInfo);
-      if (!hasNextPage) break;
+      hasNextPage = found.pageInfo.hasNextPage;
+      if (!hasNextPage) {
+        if (found.nodes.length > 0) total = (page - 1) * FAVORITES_PAGE + found.nodes.length;
+        else if (startPage === 1 && media.length === 0) total = 0;
+        else if (media.length > 0) total = (startPage - 1) * FAVORITES_PAGE + media.length;
+        else total = found.pageInfo.total ?? (page - 1) * FAVORITES_PAGE;
+        break;
+      }
+      total = found.pageInfo.total ?? (page - 1) * FAVORITES_PAGE + found.nodes.length;
     }
     return { media, hasNextPage, total };
+  }
+
+  /**
+   * Page 1 of both anime and manga favorites in a single `Viewer` query (cost = 1), paging
+   * sequentially on `hasNextPage` for each type that has more (with anime and manga follow-up
+   * chains running concurrently).
+   */
+  async getBothFavorites(endPage = 8): Promise<{ anime: Media[]; manga: Media[] }> {
+    const nodeFields = `${MEDIA_FIELDS} mediaListEntry { ${DISPLAY_ENTRY_FIELDS} }`;
+    type Page = { pageInfo: { hasNextPage: boolean; total: number | null }; nodes: Media[] };
+    const data = await this.request<{ Viewer: { favourites: { anime: Page; manga: Page } } }>(
+      `query {
+        Viewer {
+          favourites {
+            anime(page: 1, perPage: ${FAVORITES_PAGE}) {
+              pageInfo { hasNextPage total }
+              nodes { ${nodeFields} }
+            }
+            manga(page: 1, perPage: ${FAVORITES_PAGE}) {
+              pageInfo { hasNextPage total }
+              nodes { ${nodeFields} }
+            }
+          }
+        }
+      }`,
+    );
+    const { anime, manga } = data.Viewer.favourites;
+    const more = async (type: MediaType, first: Page): Promise<Media[]> => {
+      if (!first.pageInfo.hasNextPage || endPage <= 1) return first.nodes;
+      const rest = await this.getFavorites(type, endPage, 2);
+      return [...first.nodes, ...rest.media];
+    };
+    const [allAnime, allManga] = await Promise.all([more("ANIME", anime), more("MANGA", manga)]);
+    return { anime: allAnime, manga: allManga };
   }
 
   async deleteEntry(entryId: number): Promise<boolean> {

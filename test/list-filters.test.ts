@@ -1,6 +1,9 @@
 /** search_my_list's genre, tag, custom list, private and rewatch filters, and arguments no tool has. */
 import { describe, expect, test } from "bun:test";
-import { WRITE_TOOLS } from "../src/server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { AniListClient, forgetTagCollection } from "../src/anilist";
+import { createServer, WRITE_TOOLS } from "../src/server";
 import { connect } from "./support/connect";
 import { FakeAniList, findMedia } from "./support/fake-anilist";
 
@@ -117,5 +120,85 @@ describe("arguments a tool doesn't have", () => {
   test("report and favorites take none of the filters", async () => {
     expect((await list({ report: "stats", genres: ["Action"] })).text).toContain("call again without `genres`");
     expect((await list({ favorites: true, private: true })).text).toContain("call again without `private`");
+  });
+});
+
+describe("cold-start JWT sub parallelization and cross-medium list trims", () => {
+  const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+  const makeJwt = (sub: string) =>
+    `${b64({ alg: "RS256" })}.${b64({ sub, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`;
+
+  async function runTracked(token: string, args: Record<string, unknown>, fake = seeded()) {
+    forgetTagCollection();
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    const wrapped = async (url: string, init: RequestInit) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const anilist = new AniListClient(token, wrapped);
+    anilist.sleep = async () => {};
+    const srv = createServer(anilist);
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const mcp = new Client({ name: "t", version: "0" });
+    await Promise.all([srv.connect(st), mcp.connect(ct)]);
+    const r = (await mcp.callTool({ name: "search_my_list", arguments: args })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    expect([...fake.unmodeled]).toEqual([]);
+    return { text: r.content.map((c) => c.text).join("\n"), isError: Boolean(r.isError), waves, fake };
+  }
+
+  test("numeric JWT sub runs Viewer and MediaListCollection in 1 RTT wave", async () => {
+    const r = await runTracked(makeJwt("1"), {});
+    expect(r.isError).toBe(false);
+    expect(r.fake.calls).toHaveLength(2);
+    expect(r.waves).toBe(1);
+    const listQuery = r.fake.calls.find((c) => c.query.includes("MediaListCollection"))!.query;
+    expect(listQuery).not.toContain("chapters");
+    expect(listQuery).not.toContain("volumes");
+    expect(listQuery).not.toContain("progressVolumes");
+    expect(listQuery).not.toContain("siteUrl");
+  });
+
+  test("numeric JWT sub runs search_my_list with tags in 2 RTT waves (Viewer+tagList, then list+myTags)", async () => {
+    const r = await runTracked(makeJwt("1"), { tags: ["Iyashikei"] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("tagged Iyashikei");
+    expect(r.fake.calls).toHaveLength(4);
+    expect(r.waves).toBe(2);
+  });
+
+  test("non-numeric JWT sub and opaque tokens still wait for Viewer before MediaListCollection", async () => {
+    for (const token of [makeJwt("alice"), "opaque-token"]) {
+      const r = await runTracked(token, {});
+      expect(r.isError).toBe(false);
+      expect(r.fake.calls).toHaveLength(2);
+      expect(r.waves).toBe(2);
+    }
+  });
+
+  test("manga list query omits anime-only fields and siteUrl", async () => {
+    const fake = new FakeAniList().seed([{ anime: 118586, status: "CURRENT", progress: 120 }]);
+    const r = await runTracked(makeJwt("1"), { type: "manga" }, fake);
+    expect(r.isError).toBe(false);
+    expect(r.waves).toBe(1);
+    const listQuery = r.fake.calls.find((c) => c.query.includes("MediaListCollection"))!.query;
+    expect(listQuery).not.toContain("episodes");
+    expect(listQuery).not.toContain("duration");
+    expect(listQuery).not.toContain("seasonYear");
+    expect(listQuery).not.toContain("nextAiringEpisode");
+    expect(listQuery).not.toContain("siteUrl");
+    expect(listQuery).toContain("chapters");
+    expect(listQuery).toContain("volumes");
+    expect(listQuery).toContain("progressVolumes");
   });
 });
