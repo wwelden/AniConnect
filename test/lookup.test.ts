@@ -222,3 +222,131 @@ test("search_anime sorts by what's trending", async () => {
   expect((await call("search_anime", { sort: "trending" })).text).toStartWith("All anime, trending on AniList now first:");
   expect(fake.calls.at(-1)!.variables.sort).toEqual(["TRENDING_DESC"]);
 });
+
+describe("single-request ID and link lookups", () => {
+  test("look_up cast, staff and reviews by ID or link skip getMedia (1 request warm, 1 RTT cold)", async () => {
+    const fake = seeded();
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const { call } = await connect(fake);
+
+    // Cold cast by ID: Viewer + castOf in 1 RTT (2 requests, no separate getMedia)
+    const cast = await call("look_up", { find: "cast", name: 154587, limit: 2 });
+    expect(cast.isError).toBe(false);
+    expect(cast.text).toContain("Cast of Frieren: Beyond Journey’s End [154587]");
+    expect(cast.text).toContain("Frieren [176754]");
+    expect(fake.calls).toHaveLength(2);
+    expect(waves).toBe(1);
+
+    // Warm staff by AniList link: 1 request total
+    const beforeStaff = fake.calls.length;
+    const staff = await call("look_up", { find: "staff", name: "https://anilist.co/anime/154587/Frieren" });
+    expect(staff.isError).toBe(false);
+    expect(staff.text).toContain("Staff of Frieren: Beyond Journey’s End [154587]:");
+    expect(staff.text).toContain("MADHOUSE [11]");
+    expect(fake.calls.length - beforeStaff).toBe(1);
+
+    // Warm reviews by ID: 1 request total
+    const beforeReviews = fake.calls.length;
+    const reviews = await call("look_up", { find: "reviews", name: 154587, limit: 1 });
+    expect(reviews.isError).toBe(false);
+    expect(reviews.text).toContain("What AniList users think of Frieren: Beyond Journey’s End [154587]:");
+    expect(fake.calls.length - beforeReviews).toBe(1);
+
+    // Preserves 404 and type-mismatch errors
+    const missing = await call("look_up", { find: "cast", name: 99999999 });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toBe("No anime or manga found with id 99999999. Check the number, or pass the show's name.");
+
+    const wrongType = await call("look_up", { find: "cast", name: 154587, type: "manga" });
+    expect(wrongType.isError).toBe(true);
+    expect(wrongType.text).toContain("is an anime, not a manga");
+
+    const wrongLink = await call("look_up", { find: "cast", name: "https://anilist.co/manga/105778", type: "anime" });
+    expect(wrongLink.isError).toBe(true);
+    expect(wrongLink.text).toBe("That's a manga link, and the call asked for an anime.");
+
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("look_up person cold start runs Viewer and staff query in 1 RTT", async () => {
+    const fake = seeded();
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const { call } = await connect(fake);
+    const r = await call("look_up", { find: "person", name: "Atsumi Tanezaki" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Atsumi Tanezaki");
+    expect(fake.calls).toHaveLength(2);
+    expect(waves).toBe(1);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("search_anime similarTo by ID or link skips getMedia and works for manga IDs without type", async () => {
+    const fake = seeded();
+    const CSM_MANGA = 105778;
+    const PUNPUN = 34632;
+    fake.recommendations.set(CSM_MANGA, [{ id: PUNPUN, rating: 5 }]);
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    fake.fetch = async (url, init) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const { call } = await connect(fake);
+
+    // Cold anime ID: Viewer + getRecommendations in 1 RTT (2 requests)
+    const cold = await call("search_anime", { similarTo: 154587 });
+    expect(cold.isError).toBe(false);
+    expect(cold.text).toContain("AniList users' recommendations for Frieren: Beyond Journey’s End");
+    expect(fake.calls).toHaveLength(2);
+    expect(waves).toBe(1);
+
+    // Warm manga ID with no type: 1 request total
+    const beforeManga = fake.calls.length;
+    const manga = await call("search_anime", { similarTo: CSM_MANGA });
+    expect(manga.isError).toBe(false);
+    expect(manga.text).toContain(`[${PUNPUN}]`);
+    expect(fake.calls.length - beforeManga).toBe(1);
+
+    // Preserves 404 and type-mismatch errors
+    const missing = await call("search_anime", { similarTo: 99999999 });
+    expect(missing.isError).toBe(true);
+    expect(missing.text).toBe("No anime or manga found with id 99999999. Check the number, or pass the show's name.");
+
+    const wrongType = await call("search_anime", { similarTo: 154587, type: "manga" });
+    expect(wrongType.isError).toBe(true);
+    expect(wrongType.text).toContain("is an anime, not a manga");
+
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+});

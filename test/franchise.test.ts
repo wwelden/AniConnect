@@ -42,9 +42,19 @@ describe("watch order", () => {
   test("two steps of the chain come in one request", async () => {
     await call("whats_next", { anime: "my hero academia", order: true });
     const steps = fake.calls.filter((c) => c.query.includes("id_in"));
-    expect(steps.length).toBeLessThanOrEqual(4);
-    // Viewer, list and search, then those.
-    expect(fake.charged).toBeLessThanOrEqual(7);
+    // Search results seed franchise(), eliminating redundant getRelated rounds.
+    expect(steps.length).toBeLessThanOrEqual(1);
+    // Viewer, list, search, plus at most 1 getRelated round.
+    expect(fake.charged).toBeLessThanOrEqual(4);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("watch order by ID fetches seed relations directly without loading the full list", async () => {
+    const r = await call("whats_next", { anime: 166240, order: true });
+    expect(r.isError).toBe(false);
+    expect(order(r.text)).toContain(101922);
+    expect(order(r.text)).toContain(166240);
+    expect(fake.calls.some((c) => c.query.includes("MediaListCollection"))).toBe(false);
   });
 
   test("still asks between a show and its remake", async () => {

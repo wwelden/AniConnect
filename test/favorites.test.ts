@@ -249,3 +249,92 @@ test("asks when several anime favorites and a manga favorite match, rather than 
   for (const id of [FRIEREN, frieren2, FRIEREN_MANGA]) expect(r.text).toContain(`[${id}]`);
   expect(fake.favorites).toEqual([FRIEREN, frieren2, FRIEREN_MANGA]);
 });
+
+describe("favorites request & round-trip reductions", () => {
+  test("listFavorites at a high offset fetches only the page(s) needed", async () => {
+    fake.favorites = catalog.slice(0, 80).map((m) => m.id);
+    await call("search_my_list", {}); // warm viewer
+    const before = fake.calls.length;
+    const r = await call("search_my_list", { favorites: true, offset: 50, limit: 25 });
+    expect(r.isError).toBe(false);
+    expect(r.text.split("\n")[0]).toBe(
+      "80 favorite anime on tester's AniList profile, in their order (showing 51-75; offset 75 for more):",
+    );
+    expect(r.text).toContain(`51. [${catalog[50]!.id}]`);
+    expect(r.text).toContain(`75. [${catalog[74]!.id}]`);
+    const favCalls = fake.calls.slice(before).filter((c) => c.query.includes("favourites"));
+    expect(favCalls.map((c) => c.variables.page)).toEqual([3]);
+    expect(favCalls[0]!.query).not.toContain("synonyms");
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("listFavorites fetches remaining pages in parallel after page 1 gives total", async () => {
+    fake.favorites = catalog.slice(0, 80).map((m) => m.id);
+    let waves = 0;
+    let inFlight = 0;
+    let maxConcurrent = 0;
+    const origFetch = fake.fetch;
+    const wrapped = async (url: string, init: RequestInit) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      maxConcurrent = Math.max(maxConcurrent, inFlight);
+      await Bun.sleep(5);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const anilist = new AniListClient("test-token", wrapped);
+    anilist.sleep = async () => {};
+    const srv = createServer(anilist, { now: () => NOW });
+    const [ct, st] = InMemoryTransport.createLinkedPair();
+    const c = new Client({ name: "t", version: "0" });
+    await Promise.all([srv.connect(st), c.connect(ct)]);
+
+    // Warm viewer so we measure the favorites pagination waves directly
+    await c.callTool({ name: "search_my_list", arguments: {} });
+    waves = 0;
+    maxConcurrent = 0;
+    const r = (await c.callTool({ name: "search_my_list", arguments: { favorites: true, limit: 75 } })) as {
+      content: { text: string }[];
+      isError?: boolean;
+    };
+    expect(r.isError).toBeFalsy();
+    expect(r.content[0]!.text).toContain(`75. [${catalog[74]!.id}]`);
+    // Wave 1: page 1; Wave 2: pages 2 and 3 in parallel (2 waves, not 3)
+    expect(waves).toBe(2);
+    expect(maxConcurrent).toBe(2);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("amongBothFavorites combines page 1 of anime and manga favorites into one Viewer query", async () => {
+    fake.favorites = [MOB, FRIEREN_MANGA];
+    const before = fake.calls.length;
+    const r = await call("set_favorite", { anime: "frieren", favorite: false });
+    expect(r.isError).toBe(false);
+    const favCalls = fake.calls.slice(before).filter((c) => c.query.includes("favourites"));
+    expect(favCalls).toHaveLength(1);
+    expect(favCalls[0]!.query).toContain("anime(page: 1");
+    expect(favCalls[0]!.query).toContain("manga(page: 1");
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("set_favorite by ID reuses isFavourite from getMedia when not stale, skipping favoriteStates", async () => {
+    await call("search_my_list", {}); // warm viewer
+    const before = fake.calls.length;
+    const r = await call("set_favorite", { anime: FRIEREN });
+    expect(r.isError).toBe(false);
+    const sent = fake.calls.slice(before);
+    expect(sent).toHaveLength(2); // getMedia(FRIEREN, { favoriteState: true }) + ToggleFavourite
+    expect(sent.some((c) => c.query.includes("id_in"))).toBe(false);
+    expect(fake.favorites).toContain(FRIEREN);
+
+    // Already a favorite by ID: 1 request warm, 0 writes
+    const beforeAlready = fake.calls.length;
+    const already = await call("set_favorite", { anime: FRIEREN });
+    expect(already.text).toContain("already one of your favorite anime");
+    expect(fake.calls.length - beforeAlready).toBe(1);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+});

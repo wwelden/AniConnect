@@ -375,6 +375,107 @@ describe("whats_next tool", () => {
     await call({ anime: "jjk", timeZone: "UTC" });
     expect(fake.writes.length).toBe(0);
   });
+
+  test("by anime ID or link: 2 requests in 1 RTT cold, 1 request warm, zero full-list fetch", async () => {
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    const trackedFetch = async (url: string, init: RequestInit) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const srv = createServer(new AniListClient("t", trackedFetch), { now: () => NOW });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const c = new Client({ name: "t", version: "0" });
+    await Promise.all([srv.connect(b), c.connect(a)]);
+
+    // Cold start by numeric ID
+    const beforeCold = fake.calls.length;
+    const cold = (await c.callTool({ name: "whats_next", arguments: { anime: 154587 } })) as { content: { text: string }[]; isError?: boolean };
+    expect(cold.isError).toBeFalsy();
+    expect(cold.content[0]!.text).toContain("Frieren: Beyond Journey’s End [154587]");
+    expect(cold.content[0]!.text).toContain("Comes next: [182255]");
+    expect(cold.content[0]!.text).toContain("Stream on");
+    expect(fake.calls.length - beforeCold).toBe(2);
+    expect(waves).toBe(1);
+    expect(fake.calls.some((q) => q.query.includes("MediaListCollection"))).toBe(false);
+
+    // Warm start by AniList link (sequel ID 182255 still reports completed prequel without loading the list)
+    waves = 0;
+    const beforeWarm = fake.calls.length;
+    const warm = (await c.callTool({ name: "whats_next", arguments: { anime: "https://anilist.co/anime/182255/Frieren-2" } })) as { content: { text: string }[]; isError?: boolean };
+    expect(warm.isError).toBeFalsy();
+    expect(warm.content[0]!.text).toContain("Comes after: [154587] Frieren: Beyond Journey’s End, completed on your list.");
+    expect(fake.calls.length - beforeWarm).toBe(1);
+    expect(waves).toBe(1);
+    expect(fake.calls.some((q) => q.query.includes("MediaListCollection"))).toBe(false);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("by manga ID or link: 2 requests in 1 RTT cold, 1 request warm, zero full-list fetch", async () => {
+    fake.seed([{ anime: 118586, status: "CURRENT", progress: 120 }]);
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    const trackedFetch = async (url: string, init: RequestInit) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(2);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+    const srv = createServer(new AniListClient("t", trackedFetch), { now: () => NOW });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    const c = new Client({ name: "t", version: "0" });
+    await Promise.all([srv.connect(b), c.connect(a)]);
+
+    const beforeCold = fake.calls.length;
+    const cold = (await c.callTool({ name: "whats_next", arguments: { anime: 118586 } })) as { content: { text: string }[]; isError?: boolean };
+    expect(cold.isError).toBeFalsy();
+    expect(cold.content[0]!.text).toContain("[118586]");
+    expect(cold.content[0]!.text).toContain("120/? chapters");
+    expect(fake.calls.length - beforeCold).toBe(2);
+    expect(waves).toBe(1);
+    expect(fake.calls.some((q) => q.query.includes("MediaListCollection"))).toBe(false);
+
+    waves = 0;
+    const beforeWarm = fake.calls.length;
+    const warm = (await c.callTool({ name: "whats_next", arguments: { anime: "https://anilist.co/manga/118586" } })) as { content: { text: string }[]; isError?: boolean };
+    expect(warm.isError).toBeFalsy();
+    expect(fake.calls.length - beforeWarm).toBe(1);
+    expect(waves).toBe(1);
+    expect(fake.calls.some((q) => q.query.includes("MediaListCollection"))).toBe(false);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("by anime ID with movie beside series still collapses same-story movie without full-list fetch", async () => {
+    fake.entries.clear();
+    fake.seed([{ anime: "Kimetsu no Yaiba", status: "COMPLETED" }]);
+    const r = await call({ anime: 101922, timeZone: "UTC" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toContain("Same story as the movie [112151]");
+    expect(fake.calls.some((q) => q.query.includes("MediaListCollection"))).toBe(false);
+    expect([...fake.unmodeled]).toEqual([]);
+  });
+
+  test("the full report uses lean getRelations for sequel checks", async () => {
+    await call({ timeZone: "UTC" });
+    const sequelCall = fake.calls.find((c) => Array.isArray(c.variables.ids));
+    expect(sequelCall).toBeDefined();
+    expect(sequelCall!.query).not.toContain("synonyms");
+    expect(sequelCall!.query).not.toContain("siteUrl");
+    expect(sequelCall!.query).not.toContain("averageScore");
+    expect([...fake.unmodeled]).toEqual([]);
+  });
 });
 
 describe("streamingLines", () => {
