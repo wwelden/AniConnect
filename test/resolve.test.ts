@@ -1914,4 +1914,32 @@ describe("batched relation fetches in showGroups and sequelsReached", () => {
     expect(r.kind === "match" && r.media.id).toBe(21);
     expect(calls).toEqual([]);
   });
+
+  test("sequelsReached preserves frontier order so a later known anchor with >=15 sequels cannot starve an earlier unfetched anchor", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    // Frontier has a1 (unfetched, sequel is wanted rival 21) BEFORE a2 (known, with 15 non-wanted sequels)
+    const a1Bare = show(1, "Vega", { mediaListEntry: completed });
+    const a2Bare = show(2, "Vega", { mediaListEntry: completed });
+    const a2WithManySequels = {
+      ...a2Bare,
+      relations: { edges: Array.from({ length: 15 }, (_, i) => edge(100 + i)) },
+    };
+    const rival = show(21, "Vega", { startDate: { year: 2025, month: 1, day: 1 }, relations: { edges: [] } });
+    const a1Full = { ...a1Bare, relations: { edges: [edge(21)] } };
+
+    const calls: number[][] = [];
+    const source: AnimeSource = {
+      listMedia: async () => [a1Bare, a2Bare],
+      search: async () => [a2WithManySequels, rival],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        return ids.flatMap((id) => (id === 1 ? [a1Full] : []));
+      },
+    };
+
+    const r = await resolveAnime("vega", "progress", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(21);
+    expect(calls).toEqual([[1]]);
+  });
 });
