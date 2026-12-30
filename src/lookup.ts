@@ -217,10 +217,12 @@ function creditLines(heading: string, credits: Credits, viewer: Viewer, options:
   return lines;
 }
 
+const BIO_LINK = String.raw`\[[^\]]*\]\([^)]*\)`;
+// Lines of links ("[Twitter](...) | [Website](...)") say nothing about them once the links are gone.
+const BIO_LINK_LINES = new RegExp(String.raw`^[ \t]*${BIO_LINK}([ \t]*[|·,/][ \t]*${BIO_LINK})*[ \t]*$`, "gm");
+
 function bio(raw: string | null | undefined): string[] {
-  // Lines of links ("[Twitter](...) | [Website](...)") say nothing about them once the links are gone.
-  const link = String.raw`\[[^\]]*\]\([^)]*\)`;
-  const text = plainSynopsis(raw?.replace(new RegExp(String.raw`^[ \t]*${link}([ \t]*[|·,/][ \t]*${link})*[ \t]*$`, "gm"), ""), BIO_LENGTH);
+  const text = plainSynopsis(raw?.replace(BIO_LINK_LINES, ""), BIO_LENGTH);
   return text ? [`About: ${text}`] : [];
 }
 

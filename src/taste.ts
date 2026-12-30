@@ -169,16 +169,45 @@ function showNames(m: Media): string[] {
 const related = (m: Media) =>
   new Set((m.relations?.edges ?? []).filter((e) => e.relationType !== "CHARACTER" && e.relationType !== "OTHER").map((e) => e.node.id));
 
+interface ShowKey {
+  id: number;
+  related: Set<number>;
+  names: string[];
+}
+
+function showKey(m: Media): ShowKey {
+  return {
+    id: m.id,
+    related: related(m),
+    names: showNames(m).filter(Boolean),
+  };
+}
+
+function begins(x: string, y: string): boolean {
+  return x.includes(" ") && y.startsWith(`${x} `);
+}
+
+function sameShowKey(a: ShowKey, b: ShowKey): boolean {
+  if (a.related.has(b.id) || b.related.has(a.id)) return true;
+  const [small, big] = a.related.size <= b.related.size ? [a.related, b.related] : [b.related, a.related];
+  for (const id of small) {
+    if (big.has(id)) return true;
+  }
+  for (const x of a.names) {
+    for (const y of b.names) {
+      if (x === y || begins(x, y) || begins(y, x)) return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Whether two titles are parts of one show, for recommending only one: AniList relates them, to each
  * other or to the same third title, or one's name is the other's or how it begins. Titles that only
  * start alike aren't ("Kimi no Na wa." and "Kimi no Suizou wo Tabetai").
  */
 export function sameShow(a: Media, b: Media): boolean {
-  const [ra, rb] = [related(a), related(b)];
-  if (ra.has(b.id) || rb.has(a.id) || [...ra].some((id) => rb.has(id))) return true;
-  const begins = (x: string, y: string) => x.includes(" ") && y.startsWith(`${x} `);
-  return showNames(a).some((x) => x && showNames(b).some((y) => x === y || begins(x, y) || begins(y, x)));
+  return sameShowKey(showKey(a), showKey(b));
 }
 
 /** The shows the user likes most, one of each franchise: their best rated, else the last they finished. */
@@ -190,9 +219,14 @@ function bestLoved(entries: ListItem[]): { entry: ListItem; weight: number }[] {
     .map((entry) => ({ entry, weight: of(entry)! }))
     .sort((a, b) => b.weight - a.weight || finished(b.entry) - finished(a.entry) || a.entry.media.id - b.entry.media.id);
   const loved: typeof liked = [];
+  const lovedKeys: ShowKey[] = [];
   for (const l of liked) {
     if (loved.length >= LOVED) break;
-    if (!loved.some((o) => sameShow(o.entry.media, l.entry.media))) loved.push(l);
+    const key = showKey(l.entry.media);
+    if (!lovedKeys.some((o) => sameShowKey(o, key))) {
+      loved.push(l);
+      lovedKeys.push(key);
+    }
   }
   return loved;
 }
@@ -321,9 +355,14 @@ export async function picks(
     .sort((a, b) => b.score - a.score || a.media.id - b.media.id);
   // One of each franchise: the first season and its recap movie aren't two picks.
   const shown: typeof ranked = [];
+  const shownKeys: ShowKey[] = [];
   for (const r of ranked) {
     if (shown.length >= limit) break;
-    if (!shown.some((o) => sameShow(o.media, r.media))) shown.push(r);
+    const key = showKey(r.media);
+    if (!shownKeys.some((o) => sameShowKey(o, key))) {
+      shown.push(r);
+      shownKeys.push(key);
+    }
   }
 
   const best = Math.max(0, taste.genres[0]?.value ?? 0, taste.tags[0]?.value ?? 0);

@@ -64,4 +64,19 @@ describe("a list of 3,000 shows (R5.3)", async () => {
     // About 50 ms on a laptop; the bound leaves room for slow CI machines.
     expect(ms).toBeLessThan(1000);
   });
+
+  test("stays fast across fresh { ...media } list wrappers per tool call", async () => {
+    const freshSource: AnimeSource = {
+      ...persona,
+      listMedia: async () => list.map((m) => ({ ...m, mediaListEntry: m.mediaListEntry })),
+    };
+    // Warm up index
+    await resolveAnime("jjk", "progress", freshSource, "ENGLISH");
+    const start = performance.now();
+    const r = await resolveAnime("frieran", "rate", freshSource, "ENGLISH");
+    const ms = performance.now() - start;
+    if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
+    expect(r.media.id).toBe(findMedia("Sousou no Frieren").id);
+    expect(ms).toBeLessThan(1000);
+  });
 });
