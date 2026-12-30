@@ -65,18 +65,41 @@ describe("a list of 3,000 shows (R5.3)", async () => {
     expect(ms).toBeLessThan(1000);
   });
 
-  test("stays fast across fresh { ...media } list wrappers per tool call", async () => {
-    const freshSource: AnimeSource = {
+  test("reuses title index across fresh { ...media } list wrappers per tool call", async () => {
+    const freshList = [...(await persona.listMedia()), ...filler(3000)];
+    const expectedId = findMedia("Jujutsu Kaisen 2nd Season").id;
+    const sharedTitleSource: AnimeSource = {
       ...persona,
-      listMedia: async () => list.map((m) => ({ ...m, mediaListEntry: m.mediaListEntry })),
+      listMedia: async () => freshList.map((m) => ({ ...m, mediaListEntry: m.mediaListEntry })),
     };
-    // Warm up index
-    await resolveAnime("jjk", "progress", freshSource, "ENGLISH");
-    const start = performance.now();
-    const r = await resolveAnime("frieran", "rate", freshSource, "ENGLISH");
-    const ms = performance.now() - start;
-    if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
-    expect(r.media.id).toBe(findMedia("Sousou no Frieren").id);
-    expect(ms).toBeLessThan(1000);
+    const clonedTitleSource: AnimeSource = {
+      ...persona,
+      listMedia: async () => freshList.map((m) => ({ ...m, title: { ...m.title }, mediaListEntry: m.mediaListEntry })),
+    };
+
+    // Warm up JIT and the title index for freshList (keyed on m.title)
+    await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
+    await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
+
+    const runs = 10;
+    const warmStart = performance.now();
+    for (let i = 0; i < runs; i++) {
+      const r = await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
+      if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
+      expect(r.media.id).toBe(expectedId);
+    }
+    const warmMs = performance.now() - warmStart;
+
+    const coldStart = performance.now();
+    for (let i = 0; i < runs; i++) {
+      const r = await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
+      if (r.kind !== "match") throw new Error(`expected a match, got ${r.kind}: ${r.why}`);
+      expect(r.media.id).toBe(expectedId);
+    }
+    const coldMs = performance.now() - coldStart;
+
+    // Sharing m.title across fresh wrappers avoids re-normalizing all 3,000 titles each call
+    expect(warmMs).toBeLessThan(coldMs * 0.75);
+    expect(warmMs / runs).toBeLessThan(100);
   });
 });

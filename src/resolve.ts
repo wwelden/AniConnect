@@ -221,8 +221,7 @@ interface TitleIndex {
   romaji: string | null;
   english: string | null;
   native: string | null;
-  synonyms: string[];
-  synLen: number;
+  synValues: readonly string[];
   all: IndexedName[];
   own: IndexedName[];
   synNames: string[];
@@ -230,10 +229,20 @@ interface TitleIndex {
   untaggedOwn: string[];
 }
 
+const EMPTY_STRINGS: readonly string[] = [];
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 /**
  * Precomputed title index keyed on `m.title` (not `m`): `listMedia()` wraps cached `Media` objects
  * in fresh `{ ...media, mediaListEntry }` shells per tool call, sharing the underlying `m.title`.
- * Guards on the title strings and `synonyms` identity/length so mutated test fixtures recompute.
+ * Guards on the title strings and synonym values so mutated test fixtures recompute.
  */
 const TITLE_INDEX = new WeakMap<Media["title"], TitleIndex>();
 
@@ -259,8 +268,7 @@ function titleIndex(m: Media): TitleIndex {
     cached.romaji === title.romaji &&
     cached.english === title.english &&
     cached.native === title.native &&
-    cached.synonyms === synonyms &&
-    cached.synLen === synonyms.length
+    sameStrings(cached.synValues, synonyms)
   ) {
     return cached;
   }
@@ -295,8 +303,7 @@ function titleIndex(m: Media): TitleIndex {
     romaji: title.romaji,
     english: title.english,
     native: title.native,
-    synonyms,
-    synLen: synonyms.length,
+    synValues: synonyms.length ? synonyms.slice() : EMPTY_STRINGS,
     all: synIndexed.length ? [...own, ...synIndexed] : own,
     own,
     synNames,
@@ -879,12 +886,6 @@ export function memo(source: AnimeSource): AnimeSource {
           .then((items) => {
             for (const m of items) {
               relatedResolved.set(m.id, m);
-              for (const edge of m.relations?.edges ?? []) {
-                const node = edge.node as RelationEdge["node"] & Partial<Media>;
-                if (node.relations && !relatedResolved.get(node.id)) {
-                  relatedResolved.set(node.id, node as Media);
-                }
-              }
             }
             for (const id of chunk) {
               if (!relatedResolved.has(id)) relatedResolved.set(id, undefined);
@@ -911,7 +912,13 @@ export function memo(source: AnimeSource): AnimeSource {
     },
     ...(source.searchHidden && {
       searchHidden: (query: string) => {
-        if (!hiddenSearches.has(query)) hiddenSearches.set(query, source.searchHidden!(query));
+        if (!hiddenSearches.has(query)) {
+          const p = source.searchHidden!(query).catch((err) => {
+            if (hiddenSearches.get(query) === p) hiddenSearches.delete(query);
+            throw err;
+          });
+          hiddenSearches.set(query, p);
+        }
         return hiddenSearches.get(query)!;
       },
     }),
@@ -1449,19 +1456,29 @@ async function sequelsReached(from: Media[], wanted: number[], source: AnimeSour
   const found = new Set<number>();
   const seen = new Set(from.map((m) => m.id));
   let frontier = [...seen];
+  const expand = (id: number, next: number[]) => {
+    const edges: RelationEdge[] = known.get(id)?.relations?.edges ?? [];
+    for (const e of edges) {
+      if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
+      if (seen.has(e.node.id)) continue;
+      seen.add(e.node.id);
+      next.push(e.node.id);
+      if (wantedSet.has(e.node.id)) found.add(e.node.id);
+    }
+  };
   while (frontier.length && found.size < wantedSet.size && seen.size < 15) {
-    const missing = frontier.filter((id) => !known.get(id)?.relations);
-    if (missing.length) await load(missing);
     const next: number[] = [];
+    const missing: number[] = [];
     for (const id of frontier) {
       if (found.size >= wantedSet.size || seen.size >= 15) break;
-      const edges: RelationEdge[] = known.get(id)?.relations?.edges ?? [];
-      for (const e of edges) {
-        if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
-        if (seen.has(e.node.id)) continue;
-        seen.add(e.node.id);
-        next.push(e.node.id);
-        if (wantedSet.has(e.node.id)) found.add(e.node.id);
+      if (known.get(id)?.relations) expand(id, next);
+      else missing.push(id);
+    }
+    if (missing.length && found.size < wantedSet.size && seen.size < 15) {
+      await load(missing);
+      for (const id of missing) {
+        if (found.size >= wantedSet.size || seen.size >= 15) break;
+        expand(id, next);
       }
     }
     frontier = next;
