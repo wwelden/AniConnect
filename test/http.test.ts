@@ -619,6 +619,89 @@ describe("authorization checks", () => {
     await opaque2.client.close();
   });
 
+  test("forwards decoded JWT sub from /mcp to AniListClient without re-decoding", async () => {
+    const { body } = await register();
+    const verifier = "verifier-0123456789-0123456789-0123456789";
+    const initBody = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "t", version: "0" } },
+    });
+
+    // Opaque token: oauth.anilistAuth decodes once (null) and AniListClient skips tokenUser.
+    anilistCodes.set("code-opaque", "opaque-anilist-token");
+    const opaqueCode = await codeFor(body.client_id!, verifier, "code-opaque");
+    const opaqueAccess = ((await (await swap({ client_id: body.client_id!, code: opaqueCode, code_verifier: verifier })).json()) as { access_token: string })
+      .access_token;
+
+    const tokenUserSpy = spyOn(tokenModule, "tokenUser");
+    try {
+      const initRes = await fetch(`${base}/mcp`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${opaqueAccess}`,
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+        },
+        body: initBody,
+      });
+      expect(initRes.status).toBe(200);
+      await initRes.text();
+      expect(tokenUserSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      tokenUserSpy.mockRestore();
+    }
+
+    // Track AniList RTT waves on cold-start search_my_list through /mcp.
+    let waves = 0;
+    let inFlight = 0;
+    const origFetch = fake.fetch;
+    fake.fetch = async (url: string, init: RequestInit) => {
+      if (inFlight === 0) waves++;
+      inFlight++;
+      await Bun.sleep(10);
+      try {
+        return await origFetch(url, init);
+      } finally {
+        inFlight--;
+      }
+    };
+
+    try {
+      // Numeric JWT sub populates AniListClient.viewerId() directly (1 RTT wave for Viewer + MediaListCollection).
+      await restart();
+      anilistCodes.set("code-numeric", anilistToken("1"));
+      const numeric = await connectSignedIn("code-numeric");
+      try {
+        fake.calls.length = 0;
+        waves = 0;
+        const r = await call(numeric.client, "search_my_list", {});
+        expect(r.isError).toBe(false);
+        expect(fake.calls).toHaveLength(2);
+        expect(waves).toBe(1);
+      } finally {
+        await numeric.client.close();
+      }
+
+      // Opaque token passes null into AniListClient and falls back to getViewer() (2 RTT waves).
+      await restart();
+      const opaque = await connectSignedIn("code-opaque");
+      try {
+        fake.calls.length = 0;
+        waves = 0;
+        const r = await call(opaque.client, "search_my_list", {});
+        expect(r.isError).toBe(false);
+        expect(fake.calls).toHaveLength(2);
+        expect(waves).toBe(2);
+      } finally {
+        await opaque.client.close();
+      }
+    } finally {
+      fake.fetch = origFetch;
+    }
+  });
+
   test("an unregistered redirect URI gets an error page, never a redirect", async () => {
     const { body } = await register();
     const url = new URL(`${base}/authorize`);

@@ -863,10 +863,11 @@ export class AniListClient {
     fetchFn?: FetchFn,
     private readonly cache: UserCache = new UserCache(),
     readonly limiter: RateLimiter = fetchFn ? new RateLimiter(Number.POSITIVE_INFINITY) : ANILIST_LIMITER,
+    tokenSub?: string | null,
   ) {
     this.fetchFn = fetchFn ?? ((input, init) => fetch(input, init));
     this.tokenExpiresAt = tokenExpiry(token);
-    const sub = tokenUser(token);
+    const sub = tokenSub === undefined ? tokenUser(token) : tokenSub;
     const parsedSub = sub && /^\d+$/.test(sub) ? Number(sub) : Number.NaN;
     this.tokenUserId = Number.isSafeInteger(parsedSub) && parsedSub > 0 ? parsedSub : null;
     cache.clients++;
