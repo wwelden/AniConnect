@@ -117,6 +117,9 @@ const ORDINALS: Record<string, number> = {
 };
 const ROMAN: Record<string, number> = { i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7 };
 const ORDINAL_WORD = `(${Object.keys(ORDINALS).join("|")})`;
+const ORDINAL_SEASON_RE = new RegExp(` ${ORDINAL_WORD} season `);
+const ORDINAL_PART_RE = new RegExp(` ${ORDINAL_WORD} (?:part|cour|half) `);
+const TITLE_ORDINAL_SEASON_RE = new RegExp(`\\b${ORDINAL_WORD} season\\b`);
 
 function num(token: string): number {
   return ORDINALS[token] ?? ROMAN[token] ?? Number.parseInt(token, 10);
@@ -134,11 +137,11 @@ export function parseQuery(raw: string): ParsedQuery {
 
   take(/ season (\d{1,2}|ii|iii|iv|v|vi) /, (m) => (hint.season = num(m[1]!)));
   take(/ (\d{1,2})(?:st|nd|rd|th) season /, (m) => (hint.season = num(m[1]!)));
-  take(new RegExp(` ${ORDINAL_WORD} season `), (m) => (hint.season = num(m[1]!)));
+  take(ORDINAL_SEASON_RE, (m) => (hint.season = num(m[1]!)));
   take(/ s(\d{1,2}) /, (m) => (hint.season = num(m[1]!)));
   take(/ (?:part|cour) (\d+|ii|iii|iv) /, (m) => (hint.part = num(m[1]!)));
   take(/ (\d+)(?:st|nd|rd|th) (?:part|cour|half) /, (m) => (hint.part = num(m[1]!)));
-  take(new RegExp(` ${ORDINAL_WORD} (?:part|cour|half) `), (m) => (hint.part = num(m[1]!)));
+  take(ORDINAL_PART_RE, (m) => (hint.part = num(m[1]!)));
   take(/ (?:movie|film) /, () => (hint.movie = true));
   // "light" is no stopword on its own ("Light Yagami"), only before "novel". The words also say
   // which format is meant, since a novel and its manga can share a title (#103).
@@ -196,18 +199,6 @@ function rawNames(m: Media, own = false): string[] {
   return [m.title.romaji, m.title.english, m.title.native, ...(own ? [] : m.synonyms)].filter((n): n is string => Boolean(n));
 }
 
-/** `names` of each anime, all and own, worked out once: a resolution compares every title many times. */
-const NAMES = new WeakMap<Media, [string[], string[]]>();
-
-function names(m: Media, own = false): string[] {
-  let known = NAMES.get(m);
-  if (!known) {
-    known = [rawNames(m).map(normalize).filter(Boolean), rawNames(m, true).map(normalize).filter(Boolean)];
-    NAMES.set(m, known);
-  }
-  return known[own ? 1 : 0];
-}
-
 /**
  * A format AniList appends to a title to tell it from another anime of the same name:
  * "SPRIGGAN (ONA)", the 2022 series, beside "SPRIGGAN", the 1998 movie.
@@ -219,18 +210,191 @@ function untagged(m: Media, own = false): string[] {
   return rawNames(m, own).filter((n) => FORMAT_TAG.test(n)).map((n) => n.replace(FORMAT_TAG, ""));
 }
 
-function levenshtein(a: string, b: string): number {
-  const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) {
-    let diag = prev[0]!;
-    prev[0] = i;
-    for (let j = 1; j <= b.length; j++) {
-      const tmp = prev[j]!;
-      prev[j] = Math.min(prev[j]! + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
-      diag = tmp;
-    }
+interface IndexedName {
+  name: string;
+  words: string[];
+  compact: string;
+  acronym: string;
+}
+
+interface TitleIndex {
+  romaji: string | null;
+  english: string | null;
+  native: string | null;
+  synValues: readonly string[];
+  all: IndexedName[];
+  own: IndexedName[];
+  synNames: string[];
+  untaggedAll: string[];
+  untaggedOwn: string[];
+}
+
+const EMPTY_STRINGS: readonly string[] = [];
+
+function sameStrings(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
   }
-  return prev[b.length]!;
+  return true;
+}
+
+/**
+ * Precomputed title index keyed on `m.title` (not `m`): `listMedia()` wraps cached `Media` objects
+ * in fresh `{ ...media, mediaListEntry }` shells per tool call, sharing the underlying `m.title`.
+ * Guards on the title strings and synonym values so mutated test fixtures recompute.
+ */
+const TITLE_INDEX = new WeakMap<Media["title"], TitleIndex>();
+
+function indexName(name: string): IndexedName {
+  const words = name.split(" ");
+  let acronym = "";
+  if (words.length >= 2) {
+    for (let i = 0; i < words.length; i++) acronym += words[i]![0]!;
+  }
+  return {
+    name,
+    words,
+    compact: words.length === 1 ? name : words.join(""),
+    acronym,
+  };
+}
+
+function titleIndex(m: Media): TitleIndex {
+  const { title, synonyms } = m;
+  const cached = TITLE_INDEX.get(title);
+  if (
+    cached &&
+    cached.romaji === title.romaji &&
+    cached.english === title.english &&
+    cached.native === title.native &&
+    sameStrings(cached.synValues, synonyms)
+  ) {
+    return cached;
+  }
+
+  const own: IndexedName[] = [];
+  const untaggedOwn: string[] = [];
+  const addRaw = (raw: string | null | undefined, into: IndexedName[], intoUntagged: string[], namesOut?: string[]) => {
+    if (!raw) return;
+    const norm = normalize(raw);
+    if (norm) {
+      into.push(indexName(norm));
+      namesOut?.push(norm);
+    }
+    if (FORMAT_TAG.test(raw)) {
+      const stripped = normalize(raw.replace(FORMAT_TAG, ""));
+      if (stripped) intoUntagged.push(stripped);
+    }
+  };
+
+  addRaw(title.romaji, own, untaggedOwn);
+  addRaw(title.english, own, untaggedOwn);
+  addRaw(title.native, own, untaggedOwn);
+
+  const synIndexed: IndexedName[] = [];
+  const synNames: string[] = [];
+  const untaggedSyn: string[] = [];
+  for (let i = 0; i < synonyms.length; i++) {
+    addRaw(synonyms[i], synIndexed, untaggedSyn, synNames);
+  }
+
+  const entry: TitleIndex = {
+    romaji: title.romaji,
+    english: title.english,
+    native: title.native,
+    synValues: synonyms.length ? synonyms.slice() : EMPTY_STRINGS,
+    all: synIndexed.length ? [...own, ...synIndexed] : own,
+    own,
+    synNames,
+    untaggedAll: untaggedSyn.length ? [...untaggedOwn, ...untaggedSyn] : untaggedOwn,
+    untaggedOwn,
+  };
+  TITLE_INDEX.set(title, entry);
+  return entry;
+}
+
+/** Reusable scratch row for bounded Levenshtein (`maxDist >= 2`). */
+let levRow = new Int32Array(64);
+
+/**
+ * Edit distance between `a` and `b` when it is at most `maxDist`, else `maxDist + 1`.
+ * Zero-allocation O(n) linear scan for `maxDist === 1`, and banded DP with a reusable
+ * `Int32Array` plus row-minimum early exit for `maxDist >= 2`.
+ */
+export function boundedLevenshtein(a: string, b: string, maxDist: number): number {
+  const la = a.length;
+  const lb = b.length;
+  const diff = la > lb ? la - lb : lb - la;
+  if (diff > maxDist) return maxDist + 1;
+  if (a === b) return 0;
+  if (maxDist <= 0) return maxDist + 1;
+  if (la === 0) return lb;
+  if (lb === 0) return la;
+
+  if (maxDist === 1) {
+    if (la === lb) {
+      let diffs = 0;
+      for (let i = 0; i < la; i++) {
+        if (a.charCodeAt(i) !== b.charCodeAt(i) && ++diffs > 1) return 2;
+      }
+      return diffs;
+    }
+    const shorter = la < lb ? a : b;
+    const longer = la < lb ? b : a;
+    const ls = shorter.length;
+    let i = 0;
+    let j = 0;
+    let skipped = false;
+    while (i < ls) {
+      if (shorter.charCodeAt(i) === longer.charCodeAt(j)) {
+        i++;
+        j++;
+      } else if (skipped) {
+        return 2;
+      } else {
+        skipped = true;
+        j++;
+      }
+    }
+    return 1;
+  }
+
+  const inf = maxDist + 1;
+  if (lb + 1 > levRow.length) levRow = new Int32Array(Math.max(lb + 1, levRow.length * 2));
+  const initEnd = lb < maxDist ? lb : maxDist;
+  for (let j = 0; j <= initEnd; j++) levRow[j] = j;
+
+  for (let i = 1; i <= la; i++) {
+    const ai = a.charCodeAt(i - 1);
+    const from = i > maxDist ? i - maxDist : 1;
+    const to = i + maxDist < lb ? i + maxDist : lb;
+    if (i + maxDist <= lb) levRow[i + maxDist] = inf;
+
+    let diag: number;
+    if (from === 1) {
+      diag = i - 1;
+      levRow[0] = i;
+    } else {
+      diag = levRow[from - 1]!;
+      levRow[from - 1] = inf;
+    }
+
+    let rowMin = inf;
+    for (let j = from; j <= to; j++) {
+      const up = levRow[j]!;
+      const left = levRow[j - 1]!;
+      let val = up < left ? up + 1 : left + 1;
+      const sub = diag + (ai === b.charCodeAt(j - 1) ? 0 : 1);
+      if (sub < val) val = sub;
+      levRow[j] = val;
+      diag = up;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return inf;
+  }
+  const dist = levRow[lb]!;
+  return dist > maxDist ? inf : dist;
 }
 
 const LATIN = /^[a-z0-9]+$/;
@@ -238,22 +402,75 @@ const LATIN = /^[a-z0-9]+$/;
 /** Numbers and Roman numerals: "ii" must not match "iii", "1" must not match "100". */
 const NUMBERISH = /^(\d+|[ivx]+)$/;
 
-/** `inside` also counts a Latin word found inside a word of the name ("bocchi" in "hitoribocchi"). */
-function wordHit(word: string, name: string, nameWords: string[], inside = true): boolean {
-  if (NUMBERISH.test(word)) return nameWords.some((nw) => nw === word || nw === `${word}st` || nw === `${word}nd` || nw === `${word}rd` || nw === `${word}th`);
-  if (nameWords.some((nw) => nw.startsWith(word))) return true;
-  // Scripts without spaces (Japanese), or words run together ("spyxfamily", "rezero").
-  if (!LATIN.test(word)) return name.includes(word);
-  if (word.length < 4) return false;
-  if (inside) return name.replace(/ /g, "").includes(word);
-  return nameWords.some((_, i) => nameWords.slice(i).join("").startsWith(word));
+interface QueryWord {
+  word: string;
+  numberish: boolean;
+  latin: boolean;
+  allowedTypo: number;
+  st?: string;
+  nd?: string;
+  rd?: string;
+  th?: string;
 }
 
-function typoHit(word: string, nameWords: string[]): boolean {
-  if (word.length < 4 || !LATIN.test(word)) return false;
-  const allowed = word.length >= 8 ? 2 : 1;
-  // The distance is at least the difference in length: skip the words that can't be in reach.
-  return nameWords.some((nw) => Math.abs(nw.length - word.length) <= allowed && levenshtein(word, nw) <= allowed);
+interface QueryMeta {
+  exact: string;
+  hasSpace: boolean;
+  words: QueryWord[];
+}
+
+function compileWord(word: string): QueryWord {
+  const numberish = NUMBERISH.test(word);
+  const latin = LATIN.test(word);
+  const allowedTypo = word.length >= 4 && latin ? (word.length >= 8 ? 2 : 1) : 0;
+  return numberish
+    ? { word, numberish, latin, allowedTypo, st: `${word}st`, nd: `${word}nd`, rd: `${word}rd`, th: `${word}th` }
+    : { word, numberish, latin, allowedTypo };
+}
+
+function compileQuery(q: ParsedQuery): QueryMeta {
+  return {
+    exact: q.exact,
+    hasSpace: q.exact.includes(" "),
+    words: q.words.map(compileWord),
+  };
+}
+
+/** `inside` also counts a Latin word found inside a word of the name ("bocchi" in "hitoribocchi"). */
+function wordHit(qw: QueryWord, entry: IndexedName, inside = true): boolean {
+  const { word } = qw;
+  const nameWords = entry.words;
+  if (qw.numberish) {
+    for (let i = 0; i < nameWords.length; i++) {
+      const nw = nameWords[i]!;
+      if (nw === word || nw === qw.st || nw === qw.nd || nw === qw.rd || nw === qw.th) return true;
+    }
+    return false;
+  }
+  for (let i = 0; i < nameWords.length; i++) {
+    if (nameWords[i]!.startsWith(word)) return true;
+  }
+  // Scripts without spaces (Japanese), or words run together ("spyxfamily", "rezero").
+  if (!qw.latin) return entry.name.includes(word);
+  if (word.length < 4) return false;
+  if (!entry.compact.includes(word)) return false;
+  if (inside) return true;
+  let pos = 0;
+  for (let i = 0; i < nameWords.length; i++) {
+    if (entry.compact.startsWith(word, pos)) return true;
+    pos += nameWords[i]!.length;
+  }
+  return false;
+}
+
+function typoHit(qw: QueryWord, nameWords: string[]): boolean {
+  const allowed = qw.allowedTypo;
+  if (allowed === 0) return false;
+  const { word } = qw;
+  for (let i = 0; i < nameWords.length; i++) {
+    if (boundedLevenshtein(word, nameWords[i]!, allowed) <= allowed) return true;
+  }
+  return false;
 }
 
 /**
@@ -266,19 +483,24 @@ function typoHit(word: string, nameWords: string[]): boolean {
 function correction(q: ParsedQuery, listed: Media[]): ParsedQuery | undefined {
   const fixes = new Map<string, string>();
   for (const word of q.words) {
-    if (listed.some((m) => names(m).some((n) => wordHit(word, n, n.split(" "))))) continue;
+    const qw = compileWord(word);
+    if (listed.some((m) => titleIndex(m).all.some((entry) => wordHit(qw, entry, true)))) continue;
+    if (qw.allowedTypo === 0) return undefined;
     // Each show's own nearest word: a show further off still counts, so two that would respell
     // the word differently are left as they are, whichever is closer.
     const closest = new Set<string>();
     for (const m of listed) {
-      for (const own of [true, false]) {
+      const idx = titleIndex(m);
+      for (const entries of [idx.own, idx.all]) {
         let best = Number.POSITIVE_INFINITY;
         let near: string[] = [];
-        for (const nw of names(m, own).flatMap((n) => n.split(" "))) {
-          if (!typoHit(word, [nw])) continue;
-          const d = levenshtein(word, nw);
-          if (d < best) [best, near] = [d, [nw]];
-          else if (d === best) near.push(nw);
+        for (const entry of entries) {
+          for (const nw of entry.words) {
+            const d = boundedLevenshtein(word, nw, qw.allowedTypo);
+            if (d > qw.allowedTypo) continue;
+            if (d < best) [best, near] = [d, [nw]];
+            else if (d === best) near.push(nw);
+          }
         }
         near.forEach((nw) => closest.add(nw));
         if (near.length) break;
@@ -295,7 +517,8 @@ function correction(q: ParsedQuery, listed: Media[]): ParsedQuery | undefined {
   // The right spelling tries a reading as written first ("tensura movie 2", not its expansion), so
   // here too, when a listed show matches it.
   for (let l = again.literal; l; l = l.literal) {
-    if (listed.some((m) => matchScore(m, l) >= 2)) {
+    const meta = compileQuery(l);
+    if (listed.some((m) => matchScoreWith(m, meta, false) >= 2)) {
       again = l;
       break;
     }
@@ -306,6 +529,44 @@ function correction(q: ParsedQuery, listed: Media[]): ParsedQuery | undefined {
   return fixed;
 }
 
+function matchScoreWith(m: Media, meta: QueryMeta, own: boolean): number {
+  const qWords = meta.words;
+  if (qWords.length === 0) return 0;
+  const idx = titleIndex(m);
+  const exact = meta.exact;
+  const untaggedList = own ? idx.untaggedOwn : idx.untaggedAll;
+  for (let i = 0; i < untaggedList.length; i++) {
+    if (untaggedList[i] === exact) return 4;
+  }
+  const entries = own ? idx.own : idx.all;
+  const inside = !own;
+  const checkAcronym = !meta.hasSpace;
+  let best = 0;
+  for (let e = 0; e < entries.length; e++) {
+    const entry = entries[e]!;
+    if (entry.name === exact) return 4;
+    if (checkAcronym && entry.acronym === exact) {
+      best = Math.max(best, 3);
+    }
+    if (best >= 2) continue;
+    let allExact = true;
+    let allFuzzy = best === 0;
+    for (let i = 0; i < qWords.length; i++) {
+      const qw = qWords[i]!;
+      if (wordHit(qw, entry, inside)) continue;
+      allExact = false;
+      if (!allFuzzy) break;
+      if (!typoHit(qw, entry.words)) {
+        allFuzzy = false;
+        break;
+      }
+    }
+    if (allExact) best = 2;
+    else if (allFuzzy) best = 1;
+  }
+  return best;
+}
+
 /**
  * 4 = exact title or synonym, 3 = acronym of a title, 2 = every word appears,
  * 1 = every word appears allowing small typos, 0 = no match.
@@ -313,19 +574,7 @@ function correction(q: ParsedQuery, listed: Media[]): ParsedQuery | undefined {
  */
 export function matchScore(m: Media, q: ParsedQuery, own = false): number {
   if (q.words.length === 0) return 0;
-  if (untagged(m, own).some((n) => normalize(n) === q.exact)) return 4;
-  let best = 0;
-  for (const name of names(m, own)) {
-    if (name === q.exact) return 4;
-    const nameWords = name.split(" ");
-    if (nameWords.length >= 2 && !q.exact.includes(" ") && nameWords.map((w) => w[0]).join("") === q.exact) {
-      best = Math.max(best, 3);
-    }
-    if (best >= 2) continue;
-    if (q.words.every((w) => wordHit(w, name, nameWords, !own))) best = 2;
-    else if (best < 1 && q.words.every((w) => wordHit(w, name, nameWords, !own) || typoHit(w, nameWords))) best = 1;
-  }
-  return best;
+  return matchScoreWith(m, compileQuery(q), own);
 }
 
 export const SERIES_FORMATS = new Set(["TV", "TV_SHORT", "ONA"]);
@@ -337,17 +586,18 @@ function isSeries(m: Pick<Media, "format">): boolean {
 
 /** Season number written in a title ("2nd Season", "Season 3", "Mob Psycho 100 II"). */
 export function titleSeason(m: Media): number | undefined {
-  for (const name of names(m)) {
+  const idx = titleIndex(m);
+  for (const { name } of idx.all) {
     const match =
       / season (\d{1,2})\b/.exec(` ${name}`) ??
       /\b(\d{1,2})(?:st|nd|rd|th) season\b/.exec(name) ??
-      new RegExp(`\\b${ORDINAL_WORD} season\\b`).exec(name) ??
+      TITLE_ORDINAL_SEASON_RE.exec(name) ??
       / (ii|iii|iv|v|vi)$/.exec(name);
     if (match) return num(match[1]!);
   }
   // Short fan tags in AniList synonyms ("KnY 2", "AoT 4") number seasons named by arc.
   // Synonyms only: real titles like "Macross 7" aren't season numbers.
-  for (const synonym of m.synonyms.map(normalize)) {
+  for (const synonym of idx.synNames) {
     const tag = /^[a-z]{2,8} ([1-9])$/.exec(synonym);
     if (tag) return num(tag[1]!);
   }
@@ -356,7 +606,7 @@ export function titleSeason(m: Media): number | undefined {
 
 /** Split-cour part written in a title ("Part 2", "2nd Cour", "Kouhen"). */
 export function titlePart(m: Media): number | undefined {
-  for (const name of names(m)) {
+  for (const { name } of titleIndex(m).all) {
     const match =
       /\bpart (\d+|ii|iii|iv)\b/.exec(name) ?? /\b(\d+)(?:st|nd|rd|th) cour\b/.exec(name);
     if (match) return num(match[1]!);
@@ -412,18 +662,19 @@ function dateKey(m: Pick<Media, "startDate">): number {
   return d?.year ? d.year * 10000 + (d.month ?? 12) * 100 + (d.day ?? 31) : 99_999_999;
 }
 
-function sharedLead(a: string, b: string): number {
-  const aw = a.split(" ");
-  const bw = b.split(" ");
+function sharedLead(aw: string[], bw: string[]): number {
   let n = 0;
   while (n < aw.length && n < bw.length && aw[n] === bw[n]) n++;
-  return aw.slice(0, n).join(" ").length;
+  if (n === 0) return 0;
+  let len = n - 1;
+  for (let i = 0; i < n; i++) len += aw[i]!.length;
+  return len;
 }
 
 /** Same franchise when titles start with the same words ("sousou no frieren 2nd season" / "... 3rd season"). */
 export function sameFranchise(items: Media[]): boolean {
-  const all = items.map((m) => names(m));
-  return all.every((ns) => all.every((other) => ns.some((a) => other.some((b) => sharedLead(a, b) >= 6))));
+  const all = items.map((m) => titleIndex(m).all);
+  return all.every((ns) => all.every((other) => ns.some((a) => other.some((b) => sharedLead(a.words, b.words) >= 6))));
 }
 
 const YEAR_SUFFIX = / (19|20)\d\d$/;
@@ -447,10 +698,14 @@ function morePopular(a: Media, b: Media): boolean {
  */
 function isRemake(a: Media, b: Media): boolean {
   if (a.id === b.id || !isSeries(a) || !isSeries(b)) return false;
-  const shared = names(a, true).some((n) => names(b, true).includes(n));
-  return names(a, !shared && morePopular(b, a)).some((na) =>
-    names(b, !shared && morePopular(a, b)).some(
-      (nb) => na !== nb && (YEAR_SUFFIX.test(na) || YEAR_SUFFIX.test(nb)) && na.replace(YEAR_SUFFIX, "") === nb.replace(YEAR_SUFFIX, ""),
+  const ia = titleIndex(a);
+  const ib = titleIndex(b);
+  const shared = ia.own.some((na) => ib.own.some((nb) => na.name === nb.name));
+  const listA = !shared && morePopular(b, a) ? ia.own : ia.all;
+  const listB = !shared && morePopular(a, b) ? ib.own : ib.all;
+  return listA.some(({ name: na }) =>
+    listB.some(
+      ({ name: nb }) => na !== nb && (YEAR_SUFFIX.test(na) || YEAR_SUFFIX.test(nb)) && na.replace(YEAR_SUFFIX, "") === nb.replace(YEAR_SUFFIX, ""),
     ),
   );
 }
@@ -512,24 +767,48 @@ function dedupe(items: Media[]): Media[] {
 }
 
 function score(items: Media[], q: ParsedQuery): Scored[] {
-  const scored: Scored[] = items.map((media) => ({ media, score: matchScore(media, q), own: matchScore(media, q, true) }));
+  const meta = compileQuery(q);
+  const scored: Scored[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const media = items[i]!;
+    const s = matchScoreWith(media, meta, false);
+    if (s === 0) continue;
+    scored.push({ media, score: s, own: matchScoreWith(media, meta, true) });
+  }
   // A show that matches only through a synonym or inside a word ("Demon Slayer" is a synonym of
   // Onigiri; "bocchi" is inside "Hitoribocchi") gives way to a more popular show whose own title
   // has the words, and keeps only what its titles match. Not to its own prequel or sequel, and
   // when a movie is asked for, only to a movie.
-  for (const s of scored) {
-    if (s.own >= s.score) continue;
-    const over = scored.filter(
-      (o) =>
-        o.own >= 2 && o.own > s.own && morePopular(o.media, s.media) && (!q.hint.movie || o.media.format === "MOVIE") &&
-        // A music video not on the list only counts when nothing else matches (`preferSeries`).
-        !(o.media.format === "MUSIC" && !o.media.mediaListEntry),
-    );
-    const known = (o: Scored) => Boolean(o.media.relations || s.media.relations);
-    if (over.some((o) => known(o) && !seasonsOf(o.media, s.media))) {
-      s.score = s.own;
-      s.yielded = true;
-    } else if (over.some((o) => !known(o))) s.unsure = true;
+  const strongOwn = scored.filter(
+    (o) =>
+      o.own >= 2 &&
+      (!q.hint.movie || o.media.format === "MOVIE") &&
+      // A music video not on the list only counts when nothing else matches (`preferSeries`).
+      !(o.media.format === "MUSIC" && !o.media.mediaListEntry),
+  );
+  if (strongOwn.length) {
+    for (const s of scored) {
+      if (s.own >= s.score) continue;
+      let hasUnsure = false;
+      let yields = false;
+      for (const o of strongOwn) {
+        if (o.own <= s.own || !morePopular(o.media, s.media)) continue;
+        if (o.media.relations || s.media.relations) {
+          if (!seasonsOf(o.media, s.media)) {
+            yields = true;
+            break;
+          }
+        } else {
+          hasUnsure = true;
+        }
+      }
+      if (yields) {
+        s.score = s.own;
+        s.yielded = true;
+      } else if (hasUnsure) {
+        s.unsure = true;
+      }
+    }
   }
   // "Kaguya-sama: Love is War?" and "Kaguya-sama: Love is War" normalize alike (#61): when a
   // title is written exactly as asked, the others that only match once normalized rank below it.
@@ -568,19 +847,81 @@ function preferSeries(items: Scored[], hint: SeasonHint): Scored[] {
 }
 
 const MAX_CANDIDATES = 8;
+/** AniList's `Page(perPage: 50)` cap on `getRelated` responses. */
+const MAX_RELATED_BATCH = 50;
 
-/** Fetch the list once and each search once per resolution (or per tool call). */
+/** Fetch the list once, each search once, and each related ID once per resolution (or per tool call). */
 export function memo(source: AnimeSource): AnimeSource {
   let list: Promise<Media[]> | undefined;
   const searches = new Map<string, Promise<Media[]>>();
+  const hiddenSearches = new Map<string, Promise<Media[]>>();
+  const relatedResolved = new Map<number, Media | undefined>();
+  const relatedInFlight = new Map<number, Promise<void>>();
   return {
     listMedia: () => (list ??= source.listMedia()),
     search: (query) => {
       if (!searches.has(query)) searches.set(query, source.search(query));
       return searches.get(query)!;
     },
-    getRelated: (ids) => source.getRelated(ids),
-    ...(source.searchHidden && { searchHidden: (query: string) => source.searchHidden!(query) }),
+    getRelated: async (ids) => {
+      if (ids.length === 0) return [];
+      const waits = new Set<Promise<void>>();
+      const missing: number[] = [];
+      const seenMissing = new Set<number>();
+      for (const id of ids) {
+        if (relatedResolved.has(id)) continue;
+        const inflight = relatedInFlight.get(id);
+        if (inflight) {
+          waits.add(inflight);
+        } else if (!seenMissing.has(id)) {
+          seenMissing.add(id);
+          missing.push(id);
+        }
+      }
+      for (let i = 0; i < missing.length; i += MAX_RELATED_BATCH) {
+        const chunk = missing.slice(i, i + MAX_RELATED_BATCH);
+        let done!: Promise<void>;
+        done = source
+          .getRelated(chunk)
+          .then((items) => {
+            for (const m of items) {
+              relatedResolved.set(m.id, m);
+            }
+            for (const id of chunk) {
+              if (!relatedResolved.has(id)) relatedResolved.set(id, undefined);
+            }
+          })
+          .finally(() => {
+            for (const id of chunk) {
+              if (relatedInFlight.get(id) === done) relatedInFlight.delete(id);
+            }
+          });
+        for (const id of chunk) relatedInFlight.set(id, done);
+        waits.add(done);
+      }
+      if (waits.size) await Promise.all(waits);
+      const out: Media[] = [];
+      const seenOut = new Set<number>();
+      for (const id of ids) {
+        if (seenOut.has(id)) continue;
+        seenOut.add(id);
+        const m = relatedResolved.get(id);
+        if (m) out.push(m);
+      }
+      return out;
+    },
+    ...(source.searchHidden && {
+      searchHidden: (query: string) => {
+        if (!hiddenSearches.has(query)) {
+          const p = source.searchHidden!(query).catch((err) => {
+            if (hiddenSearches.get(query) === p) hiddenSearches.delete(query);
+            throw err;
+          });
+          hiddenSearches.set(query, p);
+        }
+        return hiddenSearches.get(query)!;
+      },
+    }),
   };
 }
 
@@ -620,7 +961,8 @@ export async function resolveAnime(
 
 async function matchesStrongly(q: ParsedQuery, intent: Intent, source: AnimeSource): Promise<boolean> {
   if (q.words.length === 0) return false;
-  const strong = (items: Media[]) => items.some((m) => matchScore(m, q) >= 2);
+  const meta = compileQuery(q);
+  const strong = (items: Media[]) => items.some((m) => matchScoreWith(m, meta, false) >= 2);
   if (strong(await source.listMedia())) return true;
   return intent !== "remove" && strong(await source.search(q.words.join(" ")));
 }
@@ -1106,22 +1448,39 @@ function leftToWatch(show: Media[], statusOf: (m: Media) => Status, intent: Inte
  * not an adaptation.
  */
 async function sequelsReached(from: Media[], wanted: number[], source: AnimeSource, fetched: Media[]): Promise<Set<number>> {
-  const { learn, full } = relationLookup(source, fetched);
+  const { known, learn, load } = relationLookup(source, fetched);
   from.forEach(learn);
   const type = typeOf(from[0] ?? {});
   const formats = type === "MANGA" ? new Set(from.map((m) => m.format ?? "")) : CHAIN_FORMATS;
+  const wantedSet = new Set(wanted);
   const found = new Set<number>();
   const seen = new Set(from.map((m) => m.id));
-  const queue = from.map((m) => m.id);
-  while (queue.length && found.size < wanted.length && seen.size < 15) {
-    const edges: RelationEdge[] = (await full(queue.shift()!))?.relations?.edges ?? [];
+  let frontier = [...seen];
+  const expand = (id: number, next: number[]) => {
+    const edges: RelationEdge[] = known.get(id)?.relations?.edges ?? [];
     for (const e of edges) {
       if (e.relationType !== "SEQUEL" || e.node.type !== type || !formats.has(e.node.format ?? "")) continue;
       if (seen.has(e.node.id)) continue;
       seen.add(e.node.id);
-      queue.push(e.node.id);
-      if (wanted.includes(e.node.id)) found.add(e.node.id);
+      next.push(e.node.id);
+      if (wantedSet.has(e.node.id)) found.add(e.node.id);
     }
+  };
+  while (frontier.length && found.size < wantedSet.size && seen.size < 15) {
+    const next: number[] = [];
+    let i = 0;
+    while (i < frontier.length && found.size < wantedSet.size && seen.size < 15 && known.get(frontier[i]!)?.relations) {
+      expand(frontier[i]!, next);
+      i++;
+    }
+    if (i < frontier.length && found.size < wantedSet.size && seen.size < 15) {
+      const missing = frontier.slice(i).filter((id) => !known.get(id)?.relations);
+      await load(missing);
+      for (; i < frontier.length && found.size < wantedSet.size && seen.size < 15; i++) {
+        expand(frontier[i]!, next);
+      }
+    }
+    frontier = next;
   }
   return found;
 }
@@ -1339,13 +1698,15 @@ function relationLookup(source: AnimeSource, fetched: Media[]) {
     known.set(m.id, { ...keep, mediaListEntry: m.mediaListEntry ?? had?.mediaListEntry ?? null });
   };
   fetched.forEach(learn);
-  /** Fetches anime (or manga) with their relations, and their related ones in full, in one request. */
+  /** Fetches anime (or manga) with their relations, and their related ones in full, in <=50-ID chunks. */
   const load = async (ids: number[]) => {
-    for (const m of await source.getRelated(ids)) {
-      learn(m);
-      for (const edge of m.relations?.edges ?? []) {
-        const node = edge.node as RelationEdge["node"] & Partial<Media>;
-        if (node.relations) learn(node as Media);
+    for (let i = 0; i < ids.length; i += MAX_RELATED_BATCH) {
+      for (const m of await source.getRelated(ids.slice(i, i + MAX_RELATED_BATCH))) {
+        learn(m);
+        for (const edge of m.relations?.edges ?? []) {
+          const node = edge.node as RelationEdge["node"] & Partial<Media>;
+          if (node.relations) learn(node as Media);
+        }
       }
     }
   };
@@ -1528,11 +1889,14 @@ const SAME_SHOW = new Set(["SEQUEL", "PREQUEL", "SIDE_STORY", "PARENT"]);
  * Each group's anime keep their order in `items`. A remake or spin-off is a different show.
  */
 async function showGroups(items: Media[], source: AnimeSource, fetched: Media[]): Promise<Media[][]> {
-  const { full } = relationLookup(source, fetched);
+  const { known, learn, load } = relationLookup(source, fetched);
+  items.forEach(learn);
+  const missing = [...new Set(items.map((m) => m.id))].filter((id) => !known.get(id)?.relations);
+  if (missing.length) await load(missing);
   const ids = new Set(items.map((m) => m.id));
   const linked = new Map<number, Set<number>>(items.map((m) => [m.id, new Set<number>()]));
   for (const m of items) {
-    for (const e of (await full(m.id))?.relations?.edges ?? []) {
+    for (const e of known.get(m.id)?.relations?.edges ?? []) {
       if (!SAME_SHOW.has(e.relationType) || !ids.has(e.node.id)) continue;
       linked.get(m.id)!.add(e.node.id);
       linked.get(e.node.id)!.add(m.id);
@@ -1565,12 +1929,13 @@ async function showGroups(items: Media[], source: AnimeSource, fetched: Media[])
  */
 function titledAs(m: Media, q: ParsedQuery, own = false): boolean {
   const asked = q.words.join(" ");
-  return names(m, own).some((name) => parseQuery(name.replace(/ (?:ii|iii|iv|v|vi)$/, "")).words.join(" ") === asked);
+  const entries = own ? titleIndex(m).own : titleIndex(m).all;
+  return entries.some(({ name }) => parseQuery(name.replace(/ (?:ii|iii|iv|v|vi)$/, "")).words.join(" ") === asked);
 }
 
 /** True when one of the show's titles is, or starts with, this number ("86", "86 Part 2"), not just contains it. */
 export function titledWithNumber(m: Media, digits: string): boolean {
-  return names(m).some((name) => name === digits || name.startsWith(`${digits} `));
+  return titleIndex(m).all.some(({ name }) => name === digits || name.startsWith(`${digits} `));
 }
 
 /** A candidate as the user would tell it apart: "Attack on Titan (Shingeki no Kyojin) (TV, 2013), on your list: completed". */

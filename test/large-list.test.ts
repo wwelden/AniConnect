@@ -64,4 +64,51 @@ describe("a list of 3,000 shows (R5.3)", async () => {
     // About 50 ms on a laptop; the bound leaves room for slow CI machines.
     expect(ms).toBeLessThan(1000);
   });
+
+  test("reuses title index across fresh { ...media } list wrappers per tool call", async () => {
+    const freshList = [...(await persona.listMedia()), ...filler(3000)];
+    const expectedId = findMedia("Jujutsu Kaisen 2nd Season").id;
+    const sharedTitleSource: AnimeSource = {
+      ...persona,
+      listMedia: async () => freshList.map((m) => ({ ...m, mediaListEntry: m.mediaListEntry })),
+    };
+    const clonedTitleSource: AnimeSource = {
+      ...persona,
+      listMedia: async () => freshList.map((m) => ({ ...m, title: { ...m.title }, mediaListEntry: m.mediaListEntry })),
+    };
+
+    // Warm up JIT and the title index for freshList (keyed on m.title)
+    await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
+    await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
+
+    const median = (values: number[]) => {
+      const sorted = [...values].sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+    };
+
+    const runs = 10;
+    const warmTimes: number[] = [];
+    const coldTimes: number[] = [];
+    for (let i = 0; i < runs; i++) {
+      const warmStart = performance.now();
+      const warmRes = await resolveAnime("jjk", "progress", sharedTitleSource, "ENGLISH");
+      warmTimes.push(performance.now() - warmStart);
+      if (warmRes.kind !== "match") throw new Error(`expected a match, got ${warmRes.kind}: ${warmRes.why}`);
+      expect(warmRes.media.id).toBe(expectedId);
+
+      const coldStart = performance.now();
+      const coldRes = await resolveAnime("jjk", "progress", clonedTitleSource, "ENGLISH");
+      coldTimes.push(performance.now() - coldStart);
+      if (coldRes.kind !== "match") throw new Error(`expected a match, got ${coldRes.kind}: ${coldRes.why}`);
+      expect(coldRes.media.id).toBe(expectedId);
+    }
+
+    const warmMedian = median(warmTimes);
+    const coldMedian = median(coldTimes);
+
+    // Sharing m.title across fresh wrappers avoids re-normalizing all 3,000 titles each call
+    expect(warmMedian).toBeLessThan(coldMedian * 0.75);
+    expect(warmMedian).toBeLessThan(100);
+  });
 });

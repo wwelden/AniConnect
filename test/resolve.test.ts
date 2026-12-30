@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { AniListClient, type ListStatus, type Media } from "../src/anilist";
 import { normalize } from "../src/logic";
-import { parseQuery, resolveAnime, titleSeason, type AnimeSource, type Intent } from "../src/resolve";
+import { boundedLevenshtein, matchScore, memo, parseQuery, resolveAnime, titleSeason, type AnimeSource, type Intent } from "../src/resolve";
 import { clientSource } from "../src/server";
 import { PERSONA } from "./fixtures/persona";
 import { catalog, FakeAniList, findMedia, type SeedEntry } from "./support/fake-anilist";
@@ -1341,5 +1341,647 @@ describe("a manga and its light novel with one title (#103)", () => {
     const r = await resolveAnime("mushoku tensei", "add", { ...source, search: async () => [manga, part2] }, "ENGLISH");
     expect(r.kind === "match" && r.media.id).toBe(2);
     expect(r.kind === "match" && r.why).toBe("it's the first part");
+  });
+});
+
+describe("boundedLevenshtein", () => {
+  function fullLevenshtein(a: string, b: string): number {
+    const prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) {
+      let diag = prev[0]!;
+      prev[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const tmp = prev[j]!;
+        prev[j] = Math.min(prev[j]! + 1, prev[j - 1]! + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1));
+        diag = tmp;
+      }
+    }
+    return prev[b.length]!;
+  }
+
+  test("matches full Levenshtein on edge cases and buffer growth", () => {
+    const longA = "a".repeat(80);
+    const longB = `${"a".repeat(40)}b${"a".repeat(38)}c`;
+    const pairs: [string, string][] = [
+      ["", ""],
+      ["", "a"],
+      ["a", ""],
+      ["", "ab"],
+      ["abc", "abc"],
+      ["abc", "axc"],
+      ["abc", "abx"],
+      ["abc", "xbc"],
+      ["abc", "abcd"],
+      ["abc", "xabc"],
+      ["abc", "axbc"],
+      ["abc", "ab"],
+      ["abc", "bc"],
+      ["abc", "ac"],
+      ["ab", "ba"],
+      ["abc", "axbd"],
+      ["abc", "abxy"],
+      ["frieran", "frieren"],
+      ["dandadn", "dandadan"],
+      ["jujutsu", "jujutsuk"],
+      ["shingeki", "shingkei"],
+      ["abcdefgh", "abxdefyh"],
+      ["abcdefgh", "abxdefyz"],
+      ["abcdefgh", "bcdefg"],
+      ["abcdefgh", "xbcdefgy"],
+      ["aaaaaaaa", "bbbbbbbb"],
+      [longA, longB],
+      [longA, `${longA}xy`],
+      [longA, `${longA}xyz`],
+    ];
+    for (const maxDist of [0, 1, 2, 3]) {
+      for (const [a, b] of pairs) {
+        const full = fullLevenshtein(a, b);
+        const expected = full <= maxDist ? full : maxDist + 1;
+        expect(boundedLevenshtein(a, b, maxDist)).toBe(expected);
+        expect(boundedLevenshtein(b, a, maxDist)).toBe(expected);
+      }
+    }
+  });
+
+  test("matches full Levenshtein across 500 deterministic random pairs", () => {
+    let seed = 0x12345678;
+    const next = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed;
+    };
+    const alphabet = "abcde";
+    const randStr = () => {
+      const len = next() % 14;
+      let s = "";
+      for (let i = 0; i < len; i++) s += alphabet[next() % alphabet.length];
+      return s;
+    };
+    for (let i = 0; i < 500; i++) {
+      const a = randStr();
+      const b = randStr();
+      const full = fullLevenshtein(a, b);
+      for (const maxDist of [0, 1, 2, 3]) {
+        const expected = full <= maxDist ? full : maxDist + 1;
+        expect(boundedLevenshtein(a, b, maxDist)).toBe(expected);
+      }
+    }
+  });
+});
+
+describe("title index caching and mutation safety", () => {
+  const baseShow = (romaji: string, synonyms: string[] = []): Media => ({
+    id: 1,
+    title: { romaji, english: null, native: null },
+    synonyms,
+    episodes: 12,
+    duration: 24,
+    format: "TV",
+    status: "FINISHED",
+    seasonYear: 2023,
+    startDate: { year: 2023, month: 1, day: 1 },
+    averageScore: null,
+    siteUrl: "",
+    nextAiringEpisode: null,
+    mediaListEntry: null,
+  });
+
+  test("recomputes safely when title fields or synonyms are mutated or swapped", () => {
+    const m = baseShow("Alpha", ["Old Alias"]);
+    expect(matchScore(m, parseQuery("alpha"))).toBe(4);
+    expect(matchScore(m, parseQuery("old alias"))).toBe(4);
+
+    // Mutate title field in place
+    m.title.romaji = "Beta";
+    expect(matchScore(m, parseQuery("beta"))).toBe(4);
+    expect(matchScore(m, parseQuery("alpha"))).toBe(0);
+
+    // Mutate synonyms length in place
+    m.synonyms.push("Gamma");
+    expect(matchScore(m, parseQuery("gamma"))).toBe(4);
+
+    // Replace synonym in place with the same array reference and same length
+    m.synonyms[0] = "AoT 4";
+    expect(titleSeason(m)).toBe(4);
+    expect(matchScore(m, parseQuery("aot 4").literal!)).toBe(4);
+    expect(matchScore(m, parseQuery("old alias"))).toBe(0);
+
+    // Shallow wrapper sharing m.title with a different synonyms array of the same length
+    const swapped: Media = { ...m, synonyms: ["Delta", "Epsilon"] };
+    expect(matchScore(swapped, parseQuery("delta"))).toBe(4);
+    expect(matchScore(swapped, parseQuery("gamma"))).toBe(0);
+    expect(titleSeason({ ...m, synonyms: ["KnY 3"] })).toBe(3);
+  });
+});
+
+describe("memo() deduplicates getRelated and searchHidden", () => {
+  const makeShow = (id: number, romaji: string, edges: NonNullable<Media["relations"]>["edges"] = []): Media => ({
+    id,
+    title: { romaji, english: null, native: null },
+    synonyms: [],
+    episodes: 12,
+    duration: 24,
+    format: "TV",
+    status: "FINISHED",
+    seasonYear: 2020,
+    startDate: { year: 2020, month: 1, day: 1 },
+    averageScore: null,
+    siteUrl: "",
+    nextAiringEpisode: null,
+    mediaListEntry: null,
+    relations: { edges },
+  });
+
+  test("caches top-level Media and absent IDs without serving 1-hop nodes as full 2-hop responses", async () => {
+    const s3 = makeShow(3, "Show S3");
+    // 1-hop copy of s2 has shallow edges (children lack `.relations`), matching AniList's 2-hop query
+    const s2OneHop = makeShow(2, "Show S2", [
+      { relationType: "SEQUEL", node: { id: 3, type: "ANIME", format: "TV" } },
+    ]);
+    // Full top-level getRelated(2) response carries 2-hop edges (1-hop child s3 carries `.relations`)
+    const s2Full = makeShow(2, "Show S2", [
+      { relationType: "SEQUEL", node: s3 as unknown as NonNullable<Media["relations"]>["edges"][number]["node"] },
+    ]);
+    const s1 = makeShow(1, "Show S1", [
+      { relationType: "SEQUEL", node: s2OneHop as unknown as NonNullable<Media["relations"]>["edges"][number]["node"] },
+      { relationType: "SIDE_STORY", node: { id: 3, type: "ANIME", format: "OVA" } },
+    ]);
+    const byId = new Map<number, Media>([
+      [1, s1],
+      [2, s2Full],
+      [3, s3],
+    ]);
+    const calls: number[][] = [];
+    const src = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+      },
+    });
+
+    // Fetch 1 and missing 999: caches top-level 1 and absence of 999, NOT 1-hop node 2
+    expect((await src.getRelated([1, 999])).map((m) => m.id)).toEqual([1]);
+    expect(calls).toEqual([[1, 999]]);
+
+    // 1 and absent 999 hit cache with 0 new calls
+    expect((await src.getRelated([1, 999])).map((m) => m.id)).toEqual([1]);
+    expect(calls).toEqual([[1, 999]]);
+
+    // Requesting 2 must still fetch full 2-hop s2Full instead of serving the shallow 1-hop s2OneHop
+    const withTwo = await src.getRelated([1, 2, 999]);
+    expect(withTwo).toEqual([s1, s2Full]);
+    expect(calls).toEqual([[1, 999], [2]]);
+
+    // Once fetched as a top-level item, 2 is cached with 0 new calls
+    expect(await src.getRelated([2])).toEqual([s2Full]);
+    expect(calls).toEqual([[1, 999], [2]]);
+  });
+
+  test("shared memo() preserves 2-hop relation walks across sequential and concurrent resolutions", async () => {
+    const entry = (status: ListStatus) => ({
+      id: 1,
+      status,
+      progress: status === "COMPLETED" ? 12 : 3,
+      score: 0,
+      displayScore: 0,
+      startedAt: { year: null, month: null, day: null },
+      completedAt: { year: null, month: null, day: null },
+    });
+    const base = (id: number, romaji: string, year: number, status?: ListStatus): Media => ({
+      id,
+      title: { romaji, english: null, native: null },
+      synonyms: [],
+      episodes: 12,
+      duration: 24,
+      format: "TV",
+      status: "FINISHED",
+      seasonYear: year,
+      startDate: { year, month: 1, day: 1 },
+      averageScore: null,
+      siteUrl: "",
+      nextAiringEpisode: null,
+      mediaListEntry: status ? entry(status) : null,
+    });
+    // 5-season sequel chain: Blade -> Arcturus -> Bellatrix -> Capella -> Deneb (unlisted)
+    const blade = base(1, "Blade", 2020, "COMPLETED");
+    const arcturus = base(2, "Arcturus", 2021, "COMPLETED");
+    const bellatrix = base(3, "Bellatrix", 2022, "COMPLETED");
+    const capella = base(4, "Capella", 2023, "COMPLETED");
+    const deneb = base(5, "Deneb", 2024);
+    const sideStory = base(6, "Blade Side Story", 2020, "PAUSED");
+    const all = [blade, arcturus, bellatrix, capella, deneb, sideStory];
+    const byId = new Map(all.map((m) => [m.id, m]));
+    const neighbors = new Map<number, [string, number][]>([
+      [1, [["SEQUEL", 2]]],
+      [2, [["PREQUEL", 1], ["SEQUEL", 3]]],
+      [3, [["PREQUEL", 2], ["SEQUEL", 4]]],
+      [4, [["PREQUEL", 3], ["SEQUEL", 5]]],
+      [5, [["PREQUEL", 4]]],
+      [6, []],
+    ]);
+    const shallowNode = (m: Media) => ({
+      id: m.id,
+      type: "ANIME" as const,
+      format: m.format,
+      status: m.status,
+      startDate: m.startDate,
+    });
+    const oneHop = (m: Media): Media => ({
+      ...m,
+      type: "ANIME",
+      relations: {
+        edges: (neighbors.get(m.id) ?? []).map(([relationType, targetId]) => ({
+          relationType,
+          node: shallowNode(byId.get(targetId)!),
+        })),
+      },
+    });
+    const twoHop = (m: Media): Media => ({
+      ...m,
+      relations: {
+        edges: (neighbors.get(m.id) ?? []).map(([relationType, targetId]) => ({
+          relationType,
+          node: oneHop(byId.get(targetId)!) as unknown as NonNullable<Media["relations"]>["edges"][number]["node"],
+        })),
+      },
+    });
+    const makeSource = (delayMs = 0): AnimeSource => ({
+      listMedia: async () => [blade, arcturus, bellatrix, capella, sideStory],
+      search: async (q) => {
+        const needle = q.toLowerCase();
+        return all.filter((m) => m.title.romaji!.toLowerCase().includes(needle)).map(oneHop);
+      },
+      getRelated: async (ids) => {
+        if (delayMs > 0) await new Promise((r) => setTimeout(r, delayMs));
+        return ids.flatMap((id) => (byId.has(id) ? [twoHop(byId.get(id)!)] : []));
+      },
+    });
+
+    // Cold baseline: "blade" asks between Deneb (unlisted sequel left to watch) and Blade Side Story
+    const cold = await resolveAnime("blade", "status", makeSource(), "ENGLISH");
+    expect(cold.kind).toBe("ambiguous");
+    if (cold.kind === "ambiguous") expect(cold.candidates.map((m) => m.id)).toEqual([5, 6]);
+
+    // Sequentially warmed on one shared memo(): warming "arcturus next season" must not poison "blade"
+    const sharedSeq = memo(makeSource());
+    const seqNext = await resolveAnime("arcturus next season", "status", sharedSeq, "ENGLISH");
+    expect(seqNext.kind === "match" && seqNext.media.id).toBe(5);
+    const seqBlade = await resolveAnime("blade", "status", sharedSeq, "ENGLISH");
+    expect(seqBlade.kind).toBe("ambiguous");
+    if (seqBlade.kind === "ambiguous") expect(seqBlade.candidates.map((m) => m.id)).toEqual([5, 6]);
+
+    // Concurrent on one shared memo(): both resolutions still see full 2-hop responses
+    const sharedConc = memo(makeSource(5));
+    const [concNext, concBlade] = await Promise.all([
+      resolveAnime("arcturus next season", "status", sharedConc, "ENGLISH"),
+      resolveAnime("blade", "status", sharedConc, "ENGLISH"),
+    ]);
+    expect(concNext.kind === "match" && concNext.media.id).toBe(5);
+    expect(concBlade.kind).toBe("ambiguous");
+    if (concBlade.kind === "ambiguous") expect(concBlade.candidates.map((m) => m.id)).toEqual([5, 6]);
+  });
+
+  test("deduplicates concurrent in-flight getRelated loads", async () => {
+    const shows = new Map([1, 2, 3].map((id) => [id, makeShow(id, `Show ${id}`)]));
+    const calls: number[][] = [];
+    const src = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        await new Promise((r) => setTimeout(r, 10));
+        return ids.flatMap((id) => (shows.has(id) ? [shows.get(id)!] : []));
+      },
+    });
+
+    const [a, b] = await Promise.all([src.getRelated([1, 2]), src.getRelated([2, 3])]);
+    expect(a.map((m) => m.id)).toEqual([1, 2]);
+    expect(b.map((m) => m.id)).toEqual([2, 3]);
+    // ID 2 was already in flight from the first call, so the second call only asks for [3]
+    expect(calls).toEqual([[1, 2], [3]]);
+  });
+
+  test("recovers from rejected getRelated and searchHidden calls", async () => {
+    let failRelated = true;
+    let failHidden = true;
+    const relatedCalls: number[][] = [];
+    const hiddenCalls: string[] = [];
+    const s1 = makeShow(1, "Show 1");
+    const src = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        relatedCalls.push([...ids]);
+        if (failRelated) {
+          failRelated = false;
+          throw new Error("boom");
+        }
+        return [s1];
+      },
+      searchHidden: async (q) => {
+        hiddenCalls.push(q);
+        if (failHidden) {
+          failHidden = false;
+          throw new Error("hidden transient failure");
+        }
+        return [s1];
+      },
+    });
+
+    await expect(src.getRelated([1])).rejects.toThrow("boom");
+    expect((await src.getRelated([1])).map((m) => m.id)).toEqual([1]);
+    expect(relatedCalls).toEqual([[1], [1]]);
+
+    await expect(src.searchHidden!("test")).rejects.toThrow("hidden transient failure");
+    const [h1, h2] = await Promise.all([src.searchHidden!("test"), src.searchHidden!("test")]);
+    expect(h1).toEqual([s1]);
+    expect(h2).toEqual([s1]);
+    expect(hiddenCalls).toEqual(["test", "test"]);
+  });
+
+  test("chunks >50 IDs into <=50-ID getRelated calls without dropping or falsely caching overflow IDs", async () => {
+    const byId = new Map<number, Media>();
+    for (let id = 1; id <= 65; id++) byId.set(id, makeShow(id, `Show ${id}`));
+    const calls: number[][] = [];
+    const src = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        // Mirror AniList's Page(perPage: 50) response cap
+        return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])).slice(0, 50);
+      },
+    });
+
+    const requested = [...Array.from({ length: 65 }, (_, i) => i + 1), 999];
+    const first = await src.getRelated(requested);
+    expect(first.map((m) => m.id)).toEqual(Array.from({ length: 65 }, (_, i) => i + 1));
+    expect(calls.every((batch) => batch.length <= 50)).toBe(true);
+    expect(calls.map((batch) => batch.length)).toEqual([50, 16]);
+
+    // Subsequent lookup in the same memo(): overflow IDs are cached as present and 999 as absent (0 new calls)
+    const second = await src.getRelated([51, 52, 65, 999]);
+    expect(second.map((m) => m.id)).toEqual([51, 52, 65]);
+    expect(calls.length).toBe(2);
+
+    // A rejected second chunk must not mark its IDs absent while the succeeded first chunk stays cached
+    let failSecondChunk = true;
+    const retryCalls: number[][] = [];
+    const retrySrc = memo({
+      listMedia: async () => [],
+      search: async () => [],
+      getRelated: async (ids) => {
+        retryCalls.push([...ids]);
+        if (ids[0]! > 50 && failSecondChunk) {
+          failSecondChunk = false;
+          throw new Error("chunk 2 failed");
+        }
+        return ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : [])).slice(0, 50);
+      },
+    });
+    const ids55 = Array.from({ length: 55 }, (_, i) => i + 1);
+    await expect(retrySrc.getRelated(ids55)).rejects.toThrow("chunk 2 failed");
+    const retried = await retrySrc.getRelated(ids55);
+    expect(retried.map((m) => m.id)).toEqual(ids55);
+    // Chunk 1 (1..50) stayed cached; only chunk 2 (51..55) was retried
+    expect(retryCalls.map((batch) => batch.length)).toEqual([50, 5, 5]);
+  });
+});
+
+describe("batched relation fetches in showGroups and sequelsReached", () => {
+  const show = (id: number, romaji: string, more: Partial<Media> = {}): Media => ({
+    id,
+    title: { romaji, english: null, native: null },
+    synonyms: [],
+    episodes: 12,
+    duration: 24,
+    format: "TV",
+    status: "FINISHED",
+    seasonYear: 2020 + id,
+    startDate: { year: 2020 + id, month: 1, day: 1 },
+    averageScore: null,
+    siteUrl: "",
+    nextAiringEpisode: null,
+    mediaListEntry: null,
+    ...more,
+  });
+
+  test("showGroups batches all missing candidate relations into one getRelated call", async () => {
+    const bare = [
+      show(1, "Star Quest Alpha 2nd Season"),
+      show(2, "Star Quest Beta 2nd Season"),
+      show(3, "Star Quest Gamma 2nd Season"),
+    ];
+    const full = new Map<number, Media>([
+      [1, { ...bare[0]!, relations: { edges: [{ relationType: "SEQUEL", node: { id: 2, type: "ANIME", format: "TV" } }] } }],
+      [2, { ...bare[1]!, relations: { edges: [{ relationType: "PREQUEL", node: { id: 1, type: "ANIME", format: "TV" } }] } }],
+      [3, { ...bare[2]!, relations: { edges: [] } }],
+    ]);
+    const calls: number[][] = [];
+    const source: AnimeSource = {
+      listMedia: async () => [],
+      search: async () => bare,
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        return ids.flatMap((id) => (full.has(id) ? [full.get(id)!] : []));
+      },
+    };
+
+    const r = await resolveAnime("star quest season 2", "add", source, "ENGLISH");
+    expect(r.kind).toBe("ambiguous");
+    // 1 and 2 are linked into one group, 3 is a second show -> 2 candidate groups, 1 batched fetch
+    if (r.kind === "ambiguous") expect(r.candidates.map((m) => m.id)).toEqual([1, 3]);
+    expect(calls).toEqual([[1, 2, 3]]);
+  });
+
+  test("showGroups chunks >50 missing candidates into <=50-ID calls and keeps overflow IDs in shared memo", async () => {
+    const tag = (i: number) =>
+      String.fromCharCode(65 + Math.floor(i / 26)) + String.fromCharCode(65 + (i % 26));
+    const bare = Array.from({ length: 55 }, (_, i) => show(i + 1, `Star Quest ${tag(i)} 2nd Season`));
+    // Link 2..55 back to 1 only on each show's own relations: dropping >50 would split the show.
+    const full = new Map<number, Media>(
+      bare.map((m) => [
+        m.id,
+        {
+          ...m,
+          relations: {
+            edges: m.id === 1 ? [] : [{ relationType: "PREQUEL", node: { id: 1, type: "ANIME", format: "TV" } }],
+          },
+        },
+      ]),
+    );
+    const calls: number[][] = [];
+    const shared = memo({
+      listMedia: async () => [],
+      search: async () => bare,
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        // Mirror AniList's Page(perPage: 50) response cap
+        return ids.flatMap((id) => (full.has(id) ? [full.get(id)!] : [])).slice(0, 50);
+      },
+    });
+
+    const r = await resolveAnime("star quest season 2", "add", shared, "ENGLISH");
+    // All 55 candidates join into a single show, resolving to the earliest entry (id 1)
+    expect(r.kind === "match" && r.media.id).toBe(1);
+    expect(calls.every((batch) => batch.length <= 50)).toBe(true);
+    expect(calls.map((batch) => batch.length)).toEqual([50, 5]);
+
+    // Subsequent lookups on the same outer memo() find overflow IDs cached as present with 0 new calls
+    const later = await shared.getRelated([51, 53, 55]);
+    expect(later.map((m) => m.id)).toEqual([51, 53, 55]);
+    expect(calls.length).toBe(2);
+  });
+
+  test("sequelsReached batches each BFS frontier into one getRelated call and respects stopping bounds", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    // Two completed anchors at frontier 0 (1, 2) -> frontier 1 (10, 20) -> aired rival (21)
+    const a1 = show(1, "Nova", { mediaListEntry: completed });
+    const a2 = show(2, "Nova", { mediaListEntry: completed });
+    const mid1 = show(10, "Mid 1");
+    const mid2 = show(20, "Mid 2");
+    const rival = show(21, "Nova", { startDate: { year: 2025, month: 1, day: 1 } });
+
+    const withRelations = new Map<number, Media>([
+      [1, { ...a1, relations: { edges: [edge(10)] } }],
+      [2, { ...a2, relations: { edges: [edge(20)] } }],
+      [10, { ...mid1, relations: { edges: [edge(11)] } }],
+      [20, { ...mid2, relations: { edges: [edge(21)] } }],
+      [11, { ...show(11, "After 11"), relations: { edges: [] } }],
+      [21, { ...rival, relations: { edges: [] } }],
+    ]);
+
+    const calls: number[][] = [];
+    const source: AnimeSource = {
+      listMedia: async () => [a1, a2],
+      search: async () => [a1, a2, rival],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        return ids.flatMap((id) => (withRelations.has(id) ? [withRelations.get(id)!] : []));
+      },
+    };
+
+    const r = await resolveAnime("nova", "progress", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(21);
+    // Frontier 0 batches [1, 2], frontier 1 batches [10, 20], and stops once rival 21 is found
+    expect(calls).toEqual([[1, 2], [10, 20]]);
+
+    // Stopping bound: chain longer than 15 nodes stops before reaching a distant rival (id 20)
+    const longChain = new Map<number, Media>();
+    for (let i = 1; i <= 20; i++) {
+      longChain.set(i, {
+        ...show(i, i === 1 || i === 20 ? "Longchain" : `Mid ${i}`, i === 1 ? { mediaListEntry: completed } : {}),
+        relations: { edges: i < 20 ? [edge(i + 1)] : [] },
+      });
+    }
+    const longCalls: number[][] = [];
+    const longSource: AnimeSource = {
+      listMedia: async () => [show(1, "Longchain", { mediaListEntry: completed })],
+      search: async () => [show(1, "Longchain", { mediaListEntry: completed }), show(20, "Longchain")],
+      getRelated: async (ids) => {
+        longCalls.push([...ids]);
+        return ids.flatMap((id) => (longChain.has(id) ? [longChain.get(id)!] : []));
+      },
+    };
+    const rLong = await resolveAnime("longchain", "progress", longSource, "ENGLISH");
+    // Rival 20 is beyond the 15-node bound, so completed show 1 stays
+    expect(rLong.kind === "match" && rLong.media.id).toBe(1);
+    expect(longCalls.length).toBeLessThanOrEqual(15);
+  });
+
+  test("sequelsReached skips getRelated when a leading already-known frontier node reaches all wanted sequels", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    // Frontier has a2 (already carries relations from search leading straight to rival 21) BEFORE a1 (missing relations)
+    const a1Bare = show(1, "Orion", { mediaListEntry: completed });
+    const a2Bare = show(2, "Orion", { mediaListEntry: completed });
+    const a2WithRelations = { ...a2Bare, relations: { edges: [edge(21)] } };
+    const rival = show(21, "Orion", { startDate: { year: 2025, month: 1, day: 1 }, relations: { edges: [] } });
+
+    const calls: number[][] = [];
+    const source: AnimeSource = {
+      listMedia: async () => [a2Bare, a1Bare],
+      search: async () => [a2WithRelations, rival],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        throw new Error("unexpected getRelated call");
+      },
+    };
+
+    const r = await resolveAnime("orion", "progress", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(21);
+    expect(calls).toEqual([]);
+  });
+
+  test("sequelsReached enforces the 15-node cap in exact frontier order before consulting later known nodes", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    const runWithNode13Edges = async (node13Edges: ReturnType<typeof edge>[]) => {
+      const a1 = show(1, "Altair", { mediaListEntry: completed });
+      const rival = show(21, "Altair", { startDate: { year: 2025, month: 1, day: 1 }, relations: { edges: [] } });
+      // Chain 1 -> 2 -> ... -> 12 -> [13, 14] (seen.size === 14); 14 is already known and leads to rival 21,
+      // while earlier sibling 13 is unfetched.
+      const searchChain: Media[] = [];
+      for (let id = 1; id <= 12; id++) {
+        const base = id === 1 ? a1 : show(id, `Mid ${id}`);
+        searchChain.push({
+          ...base,
+          relations: { edges: id < 12 ? [edge(id + 1)] : [edge(13), edge(14)] },
+        });
+      }
+      const known14 = { ...show(14, "Mid 14"), relations: { edges: [edge(21)] } };
+      const fetched13 = { ...show(13, "Mid 13"), relations: { edges: node13Edges } };
+      const calls: number[][] = [];
+      const source: AnimeSource = {
+        listMedia: async () => [a1],
+        search: async () => [...searchChain, known14, rival],
+        getRelated: async (ids) => {
+          calls.push([...ids]);
+          return ids.flatMap((id) => (id === 13 ? [fetched13] : []));
+        },
+      };
+      const res = await resolveAnime("altair", "progress", source, "ENGLISH");
+      return { res, calls };
+    };
+
+    // With 13 -> 15, expanding 13 first hits the 15-node cap before 14 is expanded -> completed show 1 stays
+    const capped = await runWithNode13Edges([edge(15)]);
+    expect(capped.res.kind === "match" && capped.res.media.id).toBe(1);
+    expect(capped.calls).toEqual([[13]]);
+
+    // Removing 13 -> 15 leaves seen.size === 14 after expanding 13, so 14 expands and reaches rival 21
+    const reached = await runWithNode13Edges([]);
+    expect(reached.res.kind === "match" && reached.res.media.id).toBe(21);
+    expect(reached.calls).toEqual([[13]]);
+  });
+
+  test("sequelsReached preserves frontier order so a later known anchor with >=15 sequels cannot starve an earlier unfetched anchor", async () => {
+    const edge = (id: number) => ({ relationType: "SEQUEL", node: { id, type: "ANIME", format: "TV" } });
+    const completed = { id: 1, status: "COMPLETED" as const, progress: 12, score: 0, displayScore: 0, startedAt: { year: null, month: null, day: null }, completedAt: { year: null, month: null, day: null } };
+    // Frontier has a1 (unfetched, sequel is wanted rival 21) BEFORE a2 (known, with 15 non-wanted sequels)
+    const a1Bare = show(1, "Vega", { mediaListEntry: completed });
+    const a2Bare = show(2, "Vega", { mediaListEntry: completed });
+    const a2WithManySequels = {
+      ...a2Bare,
+      relations: { edges: Array.from({ length: 15 }, (_, i) => edge(100 + i)) },
+    };
+    const rival = show(21, "Vega", { startDate: { year: 2025, month: 1, day: 1 }, relations: { edges: [] } });
+    const a1Full = { ...a1Bare, relations: { edges: [edge(21)] } };
+
+    const calls: number[][] = [];
+    const source: AnimeSource = {
+      listMedia: async () => [a1Bare, a2Bare],
+      search: async () => [a2WithManySequels, rival],
+      getRelated: async (ids) => {
+        calls.push([...ids]);
+        return ids.flatMap((id) => (id === 1 ? [a1Full] : []));
+      },
+    };
+
+    const r = await resolveAnime("vega", "progress", source, "ENGLISH");
+    expect(r.kind === "match" && r.media.id).toBe(21);
+    expect(calls).toEqual([[1]]);
   });
 });
